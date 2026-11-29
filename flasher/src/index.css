@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Palette — keep in sync with frontend/src/index.css and docs/COLORS.md */
+/* Palette — keep in sync with frontend/src/index.css and docs/webui/COLORS.md */
 
 @theme {
   --color-bg: var(--ui-bg);

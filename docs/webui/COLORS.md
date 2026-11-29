@@ -1,12 +1,14 @@
 # UI-Farben (Chaya2MQTT)
 
+[← Web UI](README.md) · [Docs hub](../README.md)
+
 Kleine **semantische** Palette: Neutrals + Accent + Status (Light/Dark).  
 Keine Extra-Hues pro Feature — Komponenten nutzen Tokens, nicht eigene Hex-Werte.
 
 Single source of truth für die Web-UI: CSS-Variablen `--ui-*` in
 
-- [`frontend/src/index.css`](../frontend/src/index.css) (Admin)
-- [`flasher/src/index.css`](../flasher/src/index.css) (Web-Flasher — gleiche Palette)
+- [`frontend/src/index.css`](../../frontend/src/index.css) (Admin)
+- [`flasher/src/index.css`](../../flasher/src/index.css) (Web-Flasher — gleiche Palette)
 
 Theme-Umschaltung: `data-theme="light"|"dark"` auf `<html>` (siehe `frontend/src/theme/`).
 

@@ -14,7 +14,7 @@ npm run dev:sim
 
 Open `http://127.0.0.1:5173/`. The simulator in `sim/` provides `/api/*` and SSE
 `/events`. Use the simulator bar in the upper-right corner to switch between
-scenarios (STA, AP setup, MQTT, OTA).
+scenarios (STA, AP setup, MQTT, OTA). More: [docs/webui/SIM.md](../docs/webui/SIM.md).
 
 Plain Vite without the API mock (no device data):
 

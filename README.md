@@ -23,11 +23,9 @@ Every display keeps track of the hearts you have sent and received, while MQTT q
 > [!NOTE]
 > Open the [web flasher](https://eyjunge1.github.io/chaya2mqtt/) in Chrome or Edge, connect USB-C, and install.
 
-### Case
+## Docs
 
-Printable snap-fit case (battery + USB-only): [MakerWorld](https://makerworld.com/de/models/3505578-waveshare-esp32-s3-epaper-1-54-case-chaya2mqtt#profileId-4005122).
-
-Remove the rear SPI header and the speaker before assembly.
+Setup, runtime, hardware (incl. printable case), and contributor docs: [docs/README.md](docs/README.md).
 
 ## License
 

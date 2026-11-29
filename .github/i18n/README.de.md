@@ -23,11 +23,9 @@ Jedes Display zählt die Herzen, die du gesendet und empfangen hast—MQTT träg
 > [!NOTE]
 > Öffne den [Web-Flasher](https://eyjunge1.github.io/chaya2mqtt/) in Chrome oder Edge, schließe USB-C an und installiere.
 
-### Gehäuse
+## Docs
 
-Druckbares Snap-Fit-Gehäuse (Akku + nur USB): [MakerWorld](https://makerworld.com/de/models/3505578-waveshare-esp32-s3-epaper-1-54-case-chaya2mqtt#profileId-4005122).
-
-SPI-Leiste hinten und Lautsprecher vorher entfernen.
+Setup, Runtime, Hardware (inkl. druckbares Gehäuse) und Contributor-Docs: [docs/README.md](../../docs/README.md).
 
 ## Lizenz
 
