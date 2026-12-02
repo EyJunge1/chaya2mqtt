@@ -3,6 +3,23 @@
 #include "battery_config.hpp"
 
 #include <iterator>
+#include <span>
+
+/** Average divider-side ADC mV samples; skip zeros (ADC read failure). Empty/all-zero → 0. */
+inline auto batteryPackMilliVoltsFromAdcSamples(std::span<const int> samples, int dividerRatio) -> int {
+    int sum = 0;
+    int count = 0;
+    for (const int sample : samples) {
+        if (sample > 0) {
+            sum += sample;
+            ++count;
+        }
+    }
+    if (count == 0) {
+        return 0;
+    }
+    return (sum / count) * dividerRatio;
+}
 
 /** Piecewise-linear LiPo estimate from pack millivolts (0–100). */
 inline auto batteryPctFromMilliVolts(int mv) -> int {

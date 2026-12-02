@@ -13,6 +13,7 @@
 #include <esp_log.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
+#include <span>
 
 #include "util/log_tag.hpp"
 
@@ -25,11 +26,11 @@ std::atomic<int> s_batteryPct{0};
 
 int readPackMilliVolts() {
     const auto pin = static_cast<uint8_t>(pins::kBatAdc);
-    int sum = 0;
+    int samples[kBatteryAdcSamples];
     for (int i = 0; i < kBatteryAdcSamples; ++i) {
-        sum += static_cast<int>(analogReadMilliVolts(pin));
+        samples[i] = static_cast<int>(analogReadMilliVolts(pin));
     }
-    return (sum / kBatteryAdcSamples) * kBatteryDividerRatio;
+    return batteryPackMilliVoltsFromAdcSamples(std::span<const int>{samples}, kBatteryDividerRatio);
 }
 
 int pwrLevelForExt1(gpio_num_t pwrGpio, bool rtcPad) {

@@ -25,6 +25,21 @@ void test_battery_pct_curve() {
     TEST_ASSERT_EQUAL_INT(100, batteryPctFromMilliVolts(4300));
 }
 
+void test_battery_pack_mv_skips_zero_adc_samples() {
+    constexpr int kRatio = 2;
+    const int allGood[] = {2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000};
+    TEST_ASSERT_EQUAL_INT(4000, batteryPackMilliVoltsFromAdcSamples(allGood, kRatio));
+
+    const int oneZero[] = {2000, 2000, 0, 2000, 2000, 2000, 2000, 2000};
+    TEST_ASSERT_EQUAL_INT(4000, batteryPackMilliVoltsFromAdcSamples(oneZero, kRatio));
+
+    const int allZero[] = {0, 0, 0, 0, 0, 0, 0, 0};
+    TEST_ASSERT_EQUAL_INT(0, batteryPackMilliVoltsFromAdcSamples(allZero, kRatio));
+
+    const int mixed[] = {1900, 0, 2100, 0};
+    TEST_ASSERT_EQUAL_INT(4000, batteryPackMilliVoltsFromAdcSamples(mixed, kRatio));
+}
+
 void test_audio_quiet_hours() {
     TEST_ASSERT_FALSE(audioQuietHoursActive(12, 23, 23));
     TEST_ASSERT_TRUE(audioQuietHoursActive(23, 23, 8));
@@ -386,6 +401,7 @@ void test_debounce_resets_timer_on_bounce() {
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_battery_pct_curve);
+    RUN_TEST(test_battery_pack_mv_skips_zero_adc_samples);
     RUN_TEST(test_audio_quiet_hours);
     RUN_TEST(test_audio_playback_gates);
     RUN_TEST(test_display_battery_colors);
