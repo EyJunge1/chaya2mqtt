@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Languages, Moon, Sun } from "@lucide/svelte";
+  import { flushSync } from "svelte";
   import { cycleLanguage } from "../i18n/store.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { persistUiPrefsDebounced } from "../prefs/uiPrefs.ts";
@@ -37,10 +38,45 @@
     persistUiPrefsDebounced();
   }
 
-  function onToggleTheme() {
-    if (settingsUiBusy.value) return;
-    toggleTheme();
-    persistUiPrefsDebounced();
+  function onToggleTheme(event: MouseEvent) {
+    const root = document.documentElement;
+    if (settingsUiBusy.value || root.classList.contains("theme-reveal")) return;
+
+    const apply = () => {
+      flushSync(toggleTheme);
+      persistUiPrefsDebounced();
+    };
+    const nextIsDark =
+      nextPreference === "dark" ||
+      (nextPreference === "system" &&
+        window.matchMedia?.("(prefers-color-scheme: dark)").matches === true);
+    if (
+      !document.startViewTransition ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+      nextIsDark === isDark
+    ) {
+      apply();
+      return;
+    }
+
+    const button = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
+    const x = button.left + button.width / 2;
+    const y = button.top + button.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    root.style.setProperty("--theme-reveal-origin", `${x}px ${y}px`);
+    root.style.setProperty("--theme-reveal-radius", `${radius}px`);
+    root.classList.add("theme-reveal");
+    const cleanup = () => {
+      root.classList.remove("theme-reveal");
+      root.style.removeProperty("--theme-reveal-origin");
+      root.style.removeProperty("--theme-reveal-radius");
+    };
+    try {
+      void document.startViewTransition(apply).finished.then(cleanup, cleanup);
+    } catch {
+      cleanup();
+      apply();
+    }
   }
 </script>
 

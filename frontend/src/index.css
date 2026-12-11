@@ -99,6 +99,29 @@ textarea {
   font: inherit;
 }
 
+html.theme-reveal::view-transition-group(root),
+html.theme-reveal::view-transition-old(root) {
+  animation: none;
+}
+
+html.theme-reveal::view-transition-old(root),
+html.theme-reveal::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+html.theme-reveal::view-transition-new(root) {
+  animation: reveal-theme 680ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes reveal-theme {
+  from {
+    clip-path: circle(0 at var(--theme-reveal-origin));
+  }
+  to {
+    clip-path: circle(var(--theme-reveal-radius) at var(--theme-reveal-origin));
+  }
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;

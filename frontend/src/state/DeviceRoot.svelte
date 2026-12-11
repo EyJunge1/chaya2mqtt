@@ -75,9 +75,7 @@
     />
   </div>
 {:else if device.booting || !device.device}
-  <div class="mx-auto max-w-140 px-4 py-10">
-    <LoadingBlock label={i18n.t("app.connecting")} />
-  </div>
+  <LoadingBlock label={i18n.t("app.connecting")} />
 {:else}
   {@render children()}
   <Toast toasts={device.toasts} onDismiss={device.dismissToast} />
