@@ -1,0 +1,11 @@
+{
+  "lsp": {
+    "clangd": {
+      "binary": {
+        "arguments": [
+          "--query-driver=**/.platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++,**/.platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-gcc"
+        ]
+      }
+    }
+  }
+}

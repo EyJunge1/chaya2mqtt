@@ -134,6 +134,7 @@
 
   let open = $state(true);
   let busy = $state(false);
+  let scenarioError = $state(false);
   let panelEl = $state<HTMLDivElement | null>(null);
   let pos = $state<{ x: number; y: number } | null>(
     typeof window !== "undefined" ? readPos() : null,
@@ -279,6 +280,7 @@
 
   async function setScenario(scenario: { id: ScenarioId; path: string }) {
     busy = true;
+    scenarioError = false;
     try {
       const response = await fetch("/api/_mock/scenario", {
         method: "POST",
@@ -287,8 +289,11 @@
       });
       if (!response.ok) throw new Error(`scenario failed (${response.status})`);
       activeScenario = scenario.id;
-      router.navigate(scenario.path);
+      // Let the route guard see the new device mode before opening its page.
       await onChanged();
+      router.navigate(scenario.path);
+    } catch {
+      scenarioError = true;
     } finally {
       busy = false;
     }
@@ -372,6 +377,9 @@
         {/if}
       </button>
     </div>
+    {#if scenarioError}
+      <p role="alert" class="mt-2 px-1 text-danger">Could not switch simulator scenario.</p>
+    {/if}
     {#if open}
       <div
         class="mt-2 max-h-[min(75vh,36rem)] space-y-1 overflow-y-auto border-t border-border pt-2"

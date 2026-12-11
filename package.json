@@ -1,0 +1,7 @@
+{
+  "name": "chaya2mqtt",
+  "private": true,
+  "scripts": {
+    "sim": "npm --prefix frontend run dev:sim --"
+  }
+}

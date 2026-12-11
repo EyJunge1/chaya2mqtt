@@ -771,10 +771,12 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     setTimeout(() => {
       if (checkEpoch !== getOtaSimEpoch()) return;
       const st = getState();
-      const available = st.ota.channel === "beta" ? "1.1.0-rc.1" : "1.0.1";
+      const stable = "1.0.1";
+      const beta = "1.1.0-rc.1";
+      const available = st.ota.channel === "beta" ? beta : stable;
       const local = st.version.replace(/^v/i, "").toLowerCase();
-      const remote = available.replace(/^v/i, "").toLowerCase();
-      if (remote === local) {
+      // The simulated beta is newer than the simulated stable release.
+      if (available === local || (available === stable && local === beta)) {
         bumpOta({
           phase: "idle",
           availableVersion: "",

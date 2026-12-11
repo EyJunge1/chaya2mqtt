@@ -7,13 +7,14 @@ FLASHER_NPM_CI ?= npm ci
 # Optional: make upload UPLOAD_PORT=/dev/cu.usbmodem101
 UPLOAD_PORT_FLAG := $(if $(UPLOAD_PORT),--upload-port $(UPLOAD_PORT),)
 
-.PHONY: help check check-frontend check-flasher check-firmware check-firmware-tests check-firmware-build upload upload-erase monitor dev clean flasher
+.PHONY: help check check-frontend check-flasher check-firmware check-firmware-tests check-firmware-build compiledb upload upload-erase monitor dev clean flasher
 
 help:
 	@echo "  make check    # run the full quality gate"
 	@echo "  make check-frontend  # run frontend lint, type-check, tests, build, and E2E"
 	@echo "  make check-flasher   # run web-flasher checks"
 	@echo "  make check-firmware  # run native/static tests and release build"
+	@echo "  make compiledb    # regenerate the ESP32-S3 compilation database for clangd"
 	@echo "  make upload       # build and flash debug; keep saved settings"
 	@echo "  make upload-erase # erase all settings, then build and flash debug"
 	@echo "  make monitor  # open the serial monitor"
@@ -57,6 +58,10 @@ flasher:
 	@test -n "$(RELEASES_DIR)" || (echo "Set RELEASES_DIR=... (tag folders with firmware.factory.bin)"; exit 1)
 	cd flasher && npm ci && npm run build
 	python3 scripts/flasher/generate_flasher_site.py --releases-dir "$(RELEASES_DIR)"
+
+compiledb:
+	"$(PIO)" run -e $(ENV) -t compiledb
+	python3 scripts/pio/fix_compile_commands.py
 
 upload:
 	"$(PIO)" run -e $(ENV) -t upload $(UPLOAD_PORT_FLAG)

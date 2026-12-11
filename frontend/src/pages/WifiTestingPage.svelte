@@ -44,6 +44,7 @@
 
   $effect(() => {
     let alive = true;
+    let timer: number | undefined;
     const tick = async () => {
       const seq = ++pollSeq;
       try {
@@ -58,14 +59,15 @@
         status = s;
       } catch {
         /* keep polling */
+      } finally {
+        if (alive) timer = window.setTimeout(() => void tick(), 700);
       }
     };
     void tick();
-    const id = window.setInterval(() => void tick(), 700);
     return () => {
       alive = false;
       pollSeq += 1;
-      window.clearInterval(id);
+      window.clearTimeout(timer);
       if (redirectTimerId !== undefined) {
         window.clearTimeout(redirectTimerId);
         redirectTimerId = undefined;
@@ -79,6 +81,7 @@
   });
 
   async function commit() {
+    if (busy) return;
     busy = true;
     try {
       const res = await api.commitWifiConnect();
@@ -94,7 +97,7 @@
     } catch {
       onToast(i18n.t("toast.wifi-commit-failed"), "error");
     } finally {
-      busy = false;
+      if (redirectTimerId === undefined) busy = false;
     }
   }
 
@@ -106,6 +109,7 @@
         onToast(i18n.t("toast.wifi-retry-failed"), "error");
         return;
       }
+      pollSeq += 1;
       prevState = "testing";
       status = { state: "testing", ssid: status.ssid };
     } catch {

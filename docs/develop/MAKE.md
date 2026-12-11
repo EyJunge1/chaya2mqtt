@@ -12,6 +12,7 @@ Public targets live in the root [`Makefile`](../../Makefile). Needs [PlatformIO]
 | `make check-frontend` | Lint, format, types, unit coverage, build, Playwright E2E |
 | `make check-flasher` | Flasher lint/format/types/tests/build + site script + npm audit |
 | `make check-firmware` | Native/asan tests, cppcheck, clang-tidy, format, size, release build |
+| `make compiledb` | Refresh the ESP32-S3 compilation database for clangd |
 | `make upload` | Build and flash **debug** (`ENV=esp32s3`); keep NVS |
 | `make upload-erase` | Erase flash, then debug upload |
 | `make monitor` | Serial monitor 115200 |
@@ -38,6 +39,10 @@ make monitor
 ```
 
 Or flash in Chrome/Edge: [web flasher](https://eyjunge1.github.io/chaya2mqtt/). Local flasher: [flasher/README.md](../../flasher/README.md).
+
+## Editor diagnostics
+
+Run `make compiledb` after changing PlatformIO platforms or libraries. Zed's project settings allow clangd to read the standard library paths from the PlatformIO Xtensa compiler. If you use another editor, configure clangd's `--query-driver` for your installed Xtensa compilers. Restart clangd if it still shows errors from the old database.
 
 ## Related
 

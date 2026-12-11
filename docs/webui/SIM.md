@@ -2,10 +2,11 @@
 
 [← Web UI](README.md) · [Docs hub](../README.md)
 
-Run the admin SPA without hardware.
+Run the admin SPA without hardware, from the repository root:
 
 ```bash
-cd frontend && npm ci && npm run dev:sim
+npm --prefix frontend ci
+npm run sim
 ```
 
 Open `http://127.0.0.1:5173/`. Mock API + SSE live in [`frontend/sim/`](../../frontend/sim/).

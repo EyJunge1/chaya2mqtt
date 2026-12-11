@@ -68,13 +68,13 @@
 
   {#if values.length > 0}
     <div class="flex flex-wrap gap-2">
-      {#each values as value (value)}
+      {#each values as value, index (`${index}:${value}`)}
         <Badge tone="neutral" data-testid={`${testIdPrefix}-chip`}>
           <button
             type="button"
             aria-label={`${removeLabel} ${value}`}
             data-testid={`${testIdPrefix}-remove`}
-            onclick={() => onChange(values.filter((v) => v !== value))}
+            onclick={() => onChange(values.filter((_, position) => position !== index))}
             class={cn("inline-flex shrink-0 text-danger transition hover:opacity-70 focus-ring")}
           >
             <X size={12} strokeWidth={2.5} aria-hidden="true" />
@@ -109,7 +109,7 @@
         type="button"
         data-testid={`${testIdPrefix}-confirm`}
         onclick={commitDraft}
-        disabled={!draft.trim() || !validate(draft.trim())}
+        disabled={!draft.trim() || !validate(draft.trim()) || values.includes(draft.trim())}
       >
         {addLabel}
       </GhostButton>

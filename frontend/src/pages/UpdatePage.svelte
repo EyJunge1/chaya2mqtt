@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api } from "../api/client.ts";
-  import { otaHasPendingUpdate, otaStatusIsStale } from "../api/ota.ts";
+  import { normalizeOtaVersion, otaHasPendingUpdate, otaStatusIsStale } from "../api/ota.ts";
   import type { OtaChannel, OtaPhase, OtaStatus } from "../api/types.ts";
   import ActionRow from "../components/ActionRow.svelte";
   import Alert from "../components/Alert.svelte";
@@ -46,7 +46,7 @@
   let channelDirty = $state(false);
   let loadError = $state(false);
   let busy = $state(false);
-  let confirmInstall = $state(false);
+  let confirmedRelease = $state<string | null>(null);
   let toastedError = $state("");
   /** Bumps on each load / unmount so late GET results are ignored. */
   let loadSeq = 0;
@@ -104,13 +104,43 @@
   );
   const checking = $derived(status?.phase === "checking");
   const pendingUpdate = $derived(otaHasPendingUpdate(status));
-  const canInstall = $derived(
-    !!status &&
-      pendingUpdate &&
-      (status.phase === "available" || status.phase === "error") &&
-      !installing &&
-      !checking,
+  const release = $derived(
+    status &&
+      status.channel === channel &&
+      (pendingUpdate ||
+        (status.phase === "error" &&
+          !!status.availableVersion &&
+          normalizeOtaVersion(status.availableVersion) !==
+            normalizeOtaVersion(status.localVersion)))
+      ? `${status.channel}:${status.availableVersion}`
+      : null,
   );
+  const canInstall = $derived(release !== null);
+
+  $effect(() => {
+    if (!busy && confirmedRelease !== release) confirmedRelease = null;
+  });
+
+  $effect(() => {
+    if (!checking && !installing) return;
+    let active = true;
+    let timer: number;
+    const poll = async () => {
+      try {
+        const next = await api.getUpdateStatus();
+        if (active) applyStatus(next);
+      } catch {
+        // The firmware may be briefly unreachable while rebooting.
+      } finally {
+        if (active) timer = window.setTimeout(() => void poll(), 700);
+      }
+    };
+    timer = window.setTimeout(() => void poll(), 700);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  });
   const progressPct = $derived(
     !status || status.bytesTotal <= 0
       ? null
@@ -118,6 +148,7 @@
   );
 
   async function check() {
+    if (busy || checking || installing) return;
     busy = true;
     const previousStatus = status;
     status = {
@@ -146,24 +177,27 @@
   }
 
   async function install() {
+    if (busy || !release || confirmedRelease !== release) return;
     busy = true;
+    const previousStatus = status;
     try {
       const res = await api.installUpdate();
       if (!res.ok) {
         onToast(i18n.t("toast.update-install-failed"), "error");
-        confirmInstall = false;
         return;
       }
       onToast(i18n.t("toast.update-installing"), "info");
-      confirmInstall = false;
-      status = {
-        ...(status ?? emptyStatus()),
-        phase: "downloading",
-        error: "",
-      };
+      if (status === previousStatus) {
+        status = {
+          ...(status ?? emptyStatus()),
+          phase: "downloading",
+          error: "",
+        };
+      }
     } catch {
       onToast(i18n.t("toast.update-install-failed"), "error");
     } finally {
+      confirmedRelease = null;
       busy = false;
     }
   }
@@ -245,7 +279,7 @@
         </PrimaryButton>
         <SecondaryButton
           disabled={!canInstall || busy}
-          onclick={() => (confirmInstall = true)}
+          onclick={() => (confirmedRelease = release)}
           class="sm:flex-1"
         >
           {i18n.t("update.install")}
@@ -255,16 +289,16 @@
   </Panel>
 
   <ConfirmDialog
-    open={confirmInstall}
+    open={confirmedRelease !== null}
     title={i18n.t("update.confirm-title")}
     description={i18n.t("update.confirm-text", {
-      version: status.availableVersion || "?",
+      version: confirmedRelease?.split(":")[1] || "?",
     })}
     confirmLabel={i18n.t("update.install")}
     cancelLabel={i18n.t("common.cancel")}
     confirming={busy}
     confirmVariant="primary"
     onConfirm={() => void install()}
-    onCancel={() => (confirmInstall = false)}
+    onCancel={() => (confirmedRelease = null)}
   />
 {/if}

@@ -167,7 +167,7 @@ describe("MqttPage", () => {
     await waitFor(() => {
       expect(screen.getByDisplayValue("1883")).toBeTruthy();
     });
-    expect(screen.getByText("mqtt://mqtt.example.com:1883")).toBeTruthy();
+    expect(screen.getByText("mqtts://mqtt.example.com:8883")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => {
@@ -188,7 +188,7 @@ describe("MqttPage", () => {
     fireEvent.click(screen.getByTestId("mqtt-proto-mqtt"));
 
     expect(screen.getByDisplayValue("8884")).toBeTruthy();
-    expect(screen.getByText("mqtt://mqtt.example.com:8884")).toBeTruthy();
+    expect(screen.getByText("mqtts://mqtt.example.com:8884")).toBeTruthy();
   });
 
   it("rejects invalid partner IDs", async () => {

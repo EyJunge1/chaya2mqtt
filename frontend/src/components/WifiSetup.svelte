@@ -72,6 +72,7 @@
   let scanning = $state(false);
   let busy = $state(false);
   let configLoaded = $state(false);
+  let ssidDirty = $state(false);
   let dirty = $state(false);
   let scanSeq = 0;
 
@@ -155,7 +156,7 @@
   }
 
   $effect(() => {
-    if (dirty || configLoaded) return;
+    if (ssidDirty || configLoaded) return;
     if (!ssid && wifi.connected) {
       ssid = wifi.ssid;
       if (!loadedSsid) loadedSsid = wifi.ssid;
@@ -178,8 +179,8 @@
         const cfg = await api.getWifiConfig();
         if (cancelled) return;
         if (cfg.ssid && !loadedSsid) loadedSsid = cfg.ssid;
+        if (!ssidDirty && cfg.ssid) ssid = cfg.ssid;
         if (dirty) return;
-        if (cfg.ssid) ssid = cfg.ssid;
         mode = cfg.mode === "static" ? "static" : "dhcp";
         ip = cfg.ip || "";
         gateway = cfg.gateway || "";
@@ -319,10 +320,10 @@
           <button
             type="button"
             onclick={() => {
+              if (ssid !== ap.ssid || ap.open) password = "";
               ssid = ap.ssid;
               pickedOpen = ap.open;
-              if (ap.open) password = "";
-              markDirty();
+              ssidDirty = true;
             }}
             class={cn(
               "flex w-full items-center justify-between rounded-lg border border-border bg-bg px-3 py-2.5 text-left transition focus-ring",
@@ -353,11 +354,11 @@
           data-testid="wifi-ssid"
           oninput={() => {
             pickedOpen = false;
-            markDirty();
+            ssidDirty = true;
           }}
           onchange={() => {
             pickedOpen = false;
-            markDirty();
+            ssidDirty = true;
           }}
         />
       </Field>

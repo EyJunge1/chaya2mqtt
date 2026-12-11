@@ -316,7 +316,14 @@
         <div class="space-y-3">
           <h3 class="text-base font-semibold text-text-bright">{i18n.t("settings.general")}</h3>
           <Field label={i18n.t("settings.reset-days")} hint={i18n.t("settings.reset-hint")}>
-            <TextInput type="number" min={0} max={30} bind:value={settings.resetDays} />
+            <TextInput
+              type="number"
+              min={0}
+              max={30}
+              bind:value={settings.resetDays}
+              disabled={busy}
+              required
+            />
           </Field>
         </div>
 
@@ -394,6 +401,8 @@
                   min={AUDIO_VOLUME_MIN}
                   max={AUDIO_VOLUME_MAX}
                   bind:value={settings.audioTxVolume}
+                  disabled={busy}
+                  required
                 />
               </Field>
               <div class="grid gap-3 sm:grid-cols-2">
@@ -403,6 +412,8 @@
                     min={AUDIO_TONE_HZ_MIN}
                     max={AUDIO_TONE_HZ_MAX}
                     bind:value={settings.txHz}
+                    disabled={busy}
+                    required
                   />
                 </Field>
                 <Field label={i18n.t("settings.tone-tx-ms")} hint={i18n.t("settings.tone-ms-hint")}>
@@ -411,6 +422,8 @@
                     min={AUDIO_TONE_MS_MIN}
                     max={AUDIO_TONE_MS_MAX}
                     bind:value={settings.txMs}
+                    disabled={busy}
+                    required
                   />
                 </Field>
               </div>
@@ -435,6 +448,8 @@
                   min={AUDIO_VOLUME_MIN}
                   max={AUDIO_VOLUME_MAX}
                   bind:value={settings.audioRxVolume}
+                  disabled={busy}
+                  required
                 />
               </Field>
               <div class="grid gap-3 sm:grid-cols-2">
@@ -444,6 +459,8 @@
                     min={AUDIO_TONE_HZ_MIN}
                     max={AUDIO_TONE_HZ_MAX}
                     bind:value={settings.rxHz}
+                    disabled={busy}
+                    required
                   />
                 </Field>
                 <Field label={i18n.t("settings.tone-rx-ms")} hint={i18n.t("settings.tone-ms-hint")}>
@@ -452,6 +469,8 @@
                     min={AUDIO_TONE_MS_MIN}
                     max={AUDIO_TONE_MS_MAX}
                     bind:value={settings.rxMs}
+                    disabled={busy}
+                    required
                   />
                 </Field>
               </div>
@@ -476,6 +495,8 @@
                     <input
                       type="time"
                       step="3600"
+                      disabled={busy}
+                      required
                       value={hourToTimeValue(settings.quietHourStart)}
                       aria-label={i18n.t("settings.quiet-start")}
                       class="w-full bg-transparent text-center text-text tabular-nums outline-none"
@@ -493,6 +514,8 @@
                     <input
                       type="time"
                       step="3600"
+                      disabled={busy}
+                      required
                       value={hourToTimeValue(settings.quietHourEnd)}
                       aria-label={i18n.t("settings.quiet-end")}
                       class="w-full bg-transparent text-center text-text tabular-nums outline-none"

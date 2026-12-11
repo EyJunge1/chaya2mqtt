@@ -52,6 +52,7 @@
   } = $props();
 
   let cfg = $state<MqttConfigView | null>(null);
+  let savedCfg = $state<MqttConfigView | null>(null);
   let password = $state("");
   let pairing = $state("");
   let partner = $state("");
@@ -66,7 +67,8 @@
   }
 
   function applyMqttForm(next: MqttConfigView) {
-    cfg = next;
+    cfg = { ...next };
+    if (!next.applyPending) savedCfg = next;
     pairing = effectivePairingId(next);
     partner = next.partnerId;
   }
@@ -200,15 +202,16 @@
     return last.applyPending ? "timeout" : last;
   }
 
-  async function persist(nextPartner: string, nextPairing: string) {
-    if (!cfg || busy) return;
+  async function persist(nextPartner: string, nextPairing: string, unpairOnly = false) {
+    const submitted = unpairOnly ? savedCfg : cfg;
+    if (!submitted || busy) return;
     const token = ++mqttApplyToken;
-    const submittedTls = cfg.tls;
+    const submittedTls = submitted.tls;
     const submittedPartner = nextPartner.trim().toLowerCase();
     const submittedPairing = nextPairing.trim().toLowerCase();
     lastSubmittedMqtt = {
       view: {
-        ...cfg,
+        ...submitted,
         pairingId: submittedPairing,
         partnerId: submittedPartner,
         applyPending: true,
@@ -220,11 +223,11 @@
     let accepted = false;
     try {
       const res = await api.saveMqtt({
-        mqtt_server: cfg.server,
-        mqtt_port: cfg.port,
-        mqtt_tls: cfg.tls,
-        mqtt_user: cfg.username,
-        mqtt_pass: password || undefined,
+        mqtt_server: submitted.server,
+        mqtt_port: submitted.port,
+        mqtt_tls: submitted.tls,
+        mqtt_user: submitted.username,
+        mqtt_pass: unpairOnly ? undefined : password || undefined,
         pairing_id: submittedPairing,
         partner_id: submittedPartner,
       });
@@ -284,8 +287,7 @@
   }
 
   async function unpair() {
-    partner = "";
-    await persist("", pairing);
+    if (savedCfg) await persist("", effectivePairingId(savedCfg), true);
   }
 
   async function copyId(key: string, id: string | undefined) {
@@ -302,14 +304,17 @@
     onToast(i18n.t("toast.id-copy-failed"), "error");
   }
 
-  const brokerConfigured = $derived(Boolean(cfg?.server.trim()));
-  const paired = $derived(Boolean(cfg?.partnerId));
+  const activeCfg = $derived(savedCfg ?? cfg);
+  const brokerConfigured = $derived(Boolean(activeCfg?.server.trim()));
+  const paired = $derived(Boolean(activeCfg?.partnerId));
   const MqttIcon = $derived(brokerConfigured ? Radio : RadioOff);
-  const shownPairingId = $derived(cfg ? effectivePairingId(cfg) : "");
+  const shownPairingId = $derived(activeCfg ? effectivePairingId(activeCfg) : "");
   const hasPairingId = $derived(Boolean(shownPairingId));
-  const hasPartnerId = $derived(Boolean(cfg?.partnerId?.trim()));
+  const hasPartnerId = $derived(Boolean(activeCfg?.partnerId?.trim()));
   const brokerDisplay = $derived(
-    cfg && brokerConfigured ? `${cfg.tls ? "mqtts" : "mqtt"}://${cfg.server}:${cfg.port}` : "-",
+    activeCfg && brokerConfigured
+      ? `${activeCfg.tls ? "mqtts" : "mqtt"}://${activeCfg.server}:${activeCfg.port}`
+      : "-",
   );
 </script>
 
@@ -352,7 +357,7 @@
     {#snippet partnerIdValue()}
       {@render copyableId(
         "partner",
-        cfg?.partnerId ?? "",
+        activeCfg?.partnerId ?? "",
         hasPartnerId,
         i18n.t("mqtt.copy-partner-id"),
       )}
@@ -382,9 +387,9 @@
             label: i18n.t("mqtt.server"),
             value: brokerDisplay,
           },
-          { label: i18n.t("mqtt.user"), value: dash(cfg.username) },
-          { label: i18n.t("mqtt.topic-pub"), value: dash(cfg.topicPub) },
-          { label: i18n.t("mqtt.topic-sub"), value: dash(cfg.topicSub) },
+          { label: i18n.t("mqtt.user"), value: dash(activeCfg?.username) },
+          { label: i18n.t("mqtt.topic-pub"), value: dash(activeCfg?.topicPub) },
+          { label: i18n.t("mqtt.topic-sub"), value: dash(activeCfg?.topicSub) },
         ]}
       />
     </Panel>
