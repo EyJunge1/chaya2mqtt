@@ -4,7 +4,12 @@
   let { label }: { label: string } = $props();
 
   function finishLine(node: HTMLElement) {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return { duration: 0 };
+    if (
+      typeof node.animate !== "function" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return { duration: 0 };
+    }
     const bar = node.firstElementChild as HTMLElement;
     const width = node.getBoundingClientRect().width;
     const start = width > 0 ? bar.getBoundingClientRect().width / width : 0.18;

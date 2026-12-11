@@ -21,17 +21,17 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --ui-bg: #faf6f8;
+  --ui-bg: #f5f5f5;
   --ui-surface: #ffffff;
-  --ui-surface-hover: #f4e8ef;
-  --ui-border: #e5d0db;
-  --ui-text: #4a3040;
-  --ui-text-bright: #1a0f16;
+  --ui-surface-hover: #f5f5f5;
+  --ui-border: #d4d4d4;
+  --ui-text: #262626;
+  --ui-text-bright: #262626;
   --ui-accent: #e85a9b;
-  --ui-danger: #d32f2f;
-  --ui-warning: #c79100;
-  --ui-status-ok: #059669;
-  --ui-muted: #8a6a7a;
+  --ui-danger: #ef4444;
+  --ui-warning: #c9a400;
+  --ui-status-ok: #00a156;
+  --ui-muted: #525252;
   --ui-ring: #e85a9b;
 }
 
@@ -39,15 +39,15 @@
   color-scheme: dark;
   --ui-bg: #0a0a0a;
   --ui-surface: #141414;
-  --ui-surface-hover: #1a1a1a;
-  --ui-border: #2a2a2a;
-  --ui-text: #fbe0ef;
-  --ui-text-bright: #ffffff;
+  --ui-surface-hover: #333333;
+  --ui-border: #333333;
+  --ui-text: #f5f5f5;
+  --ui-text-bright: #f5f5f5;
   --ui-accent: #ef7ab4;
-  --ui-danger: #f44336;
-  --ui-warning: #f0b429;
-  --ui-status-ok: #34d399;
-  --ui-muted: #b08a9e;
+  --ui-danger: #e98a8a;
+  --ui-warning: #e4d67f;
+  --ui-status-ok: #76d39e;
+  --ui-muted: #b8b8b8;
   --ui-ring: #ef7ab4;
 }
 

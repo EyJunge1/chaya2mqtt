@@ -18,17 +18,17 @@ Tailwind nutzt die Aliase `--color-*` aus dem `@theme`-Block (`bg-bg`, `text-acc
 
 | Token | Light | Dark | Verwendung |
 |-------|-------|------|------------|
-| `--ui-bg` | `#faf6f8` | `#0a0a0a` | Seitenhintergrund, `body`, Inputs |
+| `--ui-bg` | `#f5f5f5` | `#0a0a0a` | Seitenhintergrund, `body`, Inputs |
 | `--ui-surface` | `#ffffff` | `#141414` | Karten, Sidebar, Dialoge, Badges |
-| `--ui-surface-hover` | `#f4e8ef` | `#1a1a1a` | Hover auf Nav / Zeilen / Buttons |
-| `--ui-border` | `#e5d0db` | `#2a2a2a` | Rahmen, Trenner |
-| `--ui-text` | `#4a3040` | `#fbe0ef` | Fließtext |
-| `--ui-text-bright` | `#1a0f16` | `#ffffff` | Überschriften, betonte Werte |
+| `--ui-surface-hover` | `#f5f5f5` | `#333333` | Hover auf Nav / Zeilen / Buttons |
+| `--ui-border` | `#d4d4d4` | `#333333` | Rahmen, Trenner |
+| `--ui-text` | `#262626` | `#f5f5f5` | Fließtext |
+| `--ui-text-bright` | `#262626` | `#f5f5f5` | Überschriften, betonte Werte |
 | `--ui-accent` | `#e85a9b` | `#ef7ab4` | Primärfarbe, aktive Nav, CTAs |
-| `--ui-danger` | `#d32f2f` | `#f44336` | Fehler, destruktive Aktionen |
-| `--ui-warning` | `#c79100` | `#f0b429` | Warnungen, Reconnect-Hinweise |
-| `--ui-status-ok` | `#059669` | `#34d399` | OK / online |
-| `--ui-muted` | `#8a6a7a` | `#b08a9e` | Sekundärtext, inaktive Nav |
+| `--ui-danger` | `#ef4444` | `#e98a8a` | Fehler, destruktive Aktionen |
+| `--ui-warning` | `#c9a400` | `#e4d67f` | Warnungen, Reconnect-Hinweise |
+| `--ui-status-ok` | `#00a156` | `#76d39e` | OK / online |
+| `--ui-muted` | `#525252` | `#b8b8b8` | Sekundärtext, inaktive Nav |
 | `--ui-ring` | `#e85a9b` | `#ef7ab4` | Focus-Ring (`focus-ring`) |
 
 Shadows (kein Light/Dark-Split): `--shadow-elevated`, `--shadow-dialog` im jeweiligen `@theme`-Block.
@@ -36,8 +36,12 @@ Shadows (kein Light/Dark-Split): `--shadow-elevated`, `--shadow-dialog` im jewei
 ## Regeln
 
 1. **Keine neuen Hardcoded-Hex** in Komponenten — immer Token / Tailwind-Alias.
-2. Hex-Werte nur in den beiden `index.css`-Dateien ändern; Admin und Flasher synchron halten.
+2. Farbwerte in den beiden `index.css`-Dateien synchron halten. Die erste Hintergrundfarbe in `frontend/index.html` muss zu `--ui-bg` passen, damit es beim Laden nicht flackert.
 3. E-Ink-Display-Farben gehören **nicht** hierher (siehe Preview-Skript / Firmware).
+
+## Typografie und Icons
+
+Die Geräte-UI verwendet lokal eingebettetes Inter (lateinischer Zeichensatz, variable Gewichte 400–700) mit Systemschrift als Fallback. Navigation verwendet Gewicht 500, Überschriften 600. Lucide-Icons mit dem Standardgewicht verwenden zentral `--ui-icon-stroke`; bewusst abweichende Strichstärken bleiben erhalten.
 
 ## Bekannte Ausnahmen
 

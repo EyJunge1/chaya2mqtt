@@ -83,7 +83,7 @@
 
   function navClass(active: boolean, collapsed: boolean): string {
     return cn(
-      "flex items-center rounded-xl text-sm font-semibold transition focus-ring",
+      "flex items-center rounded-xl text-sm font-medium transition focus-ring",
       collapsed ? "justify-center px-0 py-2.5" : "gap-3 px-3 py-2.5",
       active ? ACTIVE_ACCENT : cn("text-text", HOVER_SURFACE),
     );
@@ -91,7 +91,7 @@
 
   function mobileNavClass(active: boolean): string {
     return cn(
-      "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[0.65rem] font-semibold transition focus-ring",
+      "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg px-1 py-2 text-[0.6875rem] font-medium transition focus-ring",
       active ? "text-accent" : "text-muted hover:text-text-bright",
     );
   }
@@ -181,7 +181,7 @@
           <Heart size={18} fill="currentColor" />
         </span>
         {#if !collapsed}
-          <span class="min-w-0 truncate text-xl font-bold text-text-bright">
+          <span class="min-w-0 truncate text-lg font-semibold tracking-tight text-text-bright">
             {i18n.t("app.title")}
           </span>
         {/if}
@@ -361,7 +361,9 @@
               <ArrowLeft size={18} aria-hidden="true" />
             </Link>
           {/if}
-          <h1 class="min-w-0 flex-1 truncate text-xl font-bold text-text-bright lg:text-2xl">
+          <h1
+            class="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight text-text-bright lg:text-2xl"
+          >
             {title}
           </h1>
           <div class="shrink-0">
