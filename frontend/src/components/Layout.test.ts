@@ -79,7 +79,7 @@ describe("Layout", () => {
     expect(screen.getByTestId("header-bar")).toHaveClass("max-w-[calc(760px+3rem)]");
   });
 
-  it("keeps the sticky header opaque when the content is scrolled", () => {
+  it("only frosts the sticky header while the content is scrolled", () => {
     setLanguage("en");
     renderApp(LayoutHarness, { route: "/", language: "en", props: { mode: "sta" } });
     const header = screen.getByTestId("app-header");
@@ -89,8 +89,11 @@ describe("Layout", () => {
     Object.defineProperty(scroller, "scrollTop", { configurable: true, value: 24 });
     fireEvent.scroll(scroller);
 
-    expect(header).toHaveClass("bg-bg", "md:bg-workspace");
-    expect(header.className).not.toMatch(/backdrop-/);
+    expect(header).toHaveClass("backdrop-blur-md", "md:supports-backdrop-filter:bg-workspace/75");
+
+    Object.defineProperty(scroller, "scrollTop", { configurable: true, value: 0 });
+    fireEvent.scroll(scroller);
+    expect(header).not.toHaveClass("backdrop-blur-md");
   });
 
   it("keeps icon links available when the desktop sidebar is collapsed", () => {

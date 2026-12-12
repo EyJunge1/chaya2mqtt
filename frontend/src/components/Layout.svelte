@@ -154,6 +154,7 @@
   );
 
   let collapsed = $state(readCollapsed());
+  let headerScrolled = $state(false);
 
   let mobileSidebar: HTMLDialogElement | undefined = $state();
   let mobileOpen = $state(false);
@@ -259,12 +260,15 @@
     <div
       data-testid="content-scroll"
       class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain md:scrollbar-thin md:scrollbar-gutter-stable"
+      onscroll={(event) => (headerScrolled = event.currentTarget.scrollTop > 4)}
     >
       <header
         data-testid="app-header"
         class={cn(
-          "sticky top-0 z-30 shrink-0 border-b border-outline bg-bg pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:py-0",
+          "sticky top-0 z-30 shrink-0 border-b border-outline bg-bg pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 motion-safe:transition-[background-color,backdrop-filter] motion-safe:duration-200 md:py-0",
           !hideSidebar && "md:bg-workspace",
+          headerScrolled && "supports-backdrop-filter:bg-bg/75 backdrop-blur-md",
+          headerScrolled && !hideSidebar && "md:supports-backdrop-filter:bg-workspace/75",
         )}
       >
         <div
