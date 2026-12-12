@@ -213,7 +213,7 @@
 {:else if !status}
   <LoadingBlock label={i18n.t("app.connecting")} />
 {:else}
-  <Panel title={i18n.t("update.title")} hint={i18n.t("update.text")}>
+  <Panel title={i18n.t("update.title")} hint={i18n.t("update.text")} hintPlacement="bottom">
     <div class="space-y-4">
       <KeyValueGrid
         items={[

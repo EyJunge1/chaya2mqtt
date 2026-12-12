@@ -585,14 +585,10 @@
           </PrimaryButton>
         </div>
       </form>
+    </Panel>
 
-      <section
-        class="mt-5 space-y-4 border-t border-outline pt-5"
-        aria-labelledby="maintenance-title"
-      >
-        <h2 id="maintenance-title" class="text-sm font-semibold text-text-bright">
-          {i18n.t("settings.maintenance")}
-        </h2>
+    <Panel title={i18n.t("settings.maintenance")}>
+      <div class="space-y-4">
         <DangerButton disabled={busy} onclick={() => (confirmReboot = true)}>
           {i18n.t("settings.reboot")}
         </DangerButton>
@@ -605,7 +601,7 @@
             {i18n.t("settings.factory-reset-confirm")}
           </DangerButton>
         </div>
-      </section>
+      </div>
     </Panel>
 
     <ConfirmDialog

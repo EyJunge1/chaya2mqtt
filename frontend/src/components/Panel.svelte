@@ -7,11 +7,13 @@
   let {
     title,
     hint,
+    hintPlacement,
     action,
     children,
   }: {
     title?: string | Snippet;
     hint?: string;
+    hintPlacement?: "top" | "bottom";
     action?: Snippet;
     children: Snippet;
   } = $props();
@@ -28,7 +30,7 @@
             {title}
           {/if}
           {#if hint}
-            <InfoTip text={hint} />
+            <InfoTip text={hint} placement={hintPlacement} />
           {/if}
         </h2>
       {:else}

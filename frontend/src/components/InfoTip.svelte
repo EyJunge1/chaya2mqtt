@@ -6,7 +6,11 @@
 
   const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 
-  let { text, class: className = "" }: { text: string; class?: string } = $props();
+  let {
+    text,
+    placement = "top",
+    class: className = "",
+  }: { text: string; placement?: "top" | "bottom"; class?: string } = $props();
 
   const tipId = $props.id();
   let open = $state(false);
@@ -83,7 +87,8 @@
     id={tipId}
     role="tooltip"
     class={cn(
-      "pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-[16rem] -translate-x-1/2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left text-xs font-normal text-text-bright shadow-elevated transition",
+      "pointer-events-none absolute left-1/2 z-20 w-max max-w-[16rem] -translate-x-1/2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left text-xs font-normal text-text-bright shadow-elevated transition",
+      placement === "bottom" ? "top-full mt-2" : "bottom-full mb-2",
       open ? "visible opacity-100" : "invisible opacity-0",
     )}
   >
