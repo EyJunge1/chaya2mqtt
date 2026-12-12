@@ -12,7 +12,8 @@
   import { GITHUB_REPO_URL } from "./github.ts";
   import GithubIcon from "./GithubIcon.svelte";
 
-  let { class: className = "" }: { class?: string } = $props();
+  let { class: className = "", showLanguage = false }: { class?: string; showLanguage?: boolean } =
+    $props();
 
   const CYCLE: ThemePreference[] = ["system", "light", "dark"];
 
@@ -28,7 +29,7 @@
   const langLabel = $derived(i18n.language.toUpperCase());
 
   const btn = cn(
-    "focus-ring inline-flex shrink-0 items-center justify-center rounded-xl text-muted transition",
+    "focus-ring inline-flex shrink-0 items-center justify-center rounded-lg text-muted transition",
     HOVER_SURFACE,
   );
 
@@ -81,39 +82,41 @@
 </script>
 
 <div class={cn("flex items-center gap-1", className)}>
-  <button
-    type="button"
-    onclick={onCycleLanguage}
-    disabled={settingsUiBusy.value}
-    class={cn(btn, "h-10 w-17 gap-1.5")}
-    aria-label={i18n.t("nav.language")}
-    title={`${i18n.t("nav.language")}: ${langLabel}`}
-  >
-    <Languages size={17} class="shrink-0" aria-hidden="true" />
-    <span class="w-5 text-center text-xs font-bold tabular-nums">{langLabel}</span>
-  </button>
+  {#if showLanguage}
+    <button
+      type="button"
+      onclick={onCycleLanguage}
+      disabled={settingsUiBusy.value}
+      class={cn(btn, "h-10 w-17 gap-1.5")}
+      aria-label={i18n.t("nav.language")}
+      title={`${i18n.t("nav.language")}: ${langLabel}`}
+    >
+      <Languages size={17} class="shrink-0" aria-hidden="true" />
+      <span class="w-5 text-center text-xs font-bold tabular-nums">{langLabel}</span>
+    </button>
+  {/if}
   <button
     type="button"
     onclick={onToggleTheme}
     disabled={settingsUiBusy.value}
-    class={cn(btn, "size-10")}
+    class={cn(btn, "size-10 md:size-9")}
     aria-label={themeLabel}
     title={themeLabel}
   >
     {#if isDark}
-      <Moon size={18} aria-hidden="true" />
+      <Moon size={16} aria-hidden="true" />
     {:else}
-      <Sun size={18} aria-hidden="true" />
+      <Sun size={16} aria-hidden="true" />
     {/if}
   </button>
   <a
     href={GITHUB_REPO_URL}
     target="_blank"
     rel="noopener noreferrer"
-    class={cn(btn, "size-10")}
+    class={cn(btn, "size-10 md:size-9")}
     title={i18n.t("nav.github")}
     aria-label={i18n.t("nav.github")}
   >
-    <GithubIcon size={18} />
+    <GithubIcon size={16} />
   </a>
 </div>

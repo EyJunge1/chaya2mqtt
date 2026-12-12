@@ -21,17 +21,20 @@
   import LoadingBlock from "../components/LoadingBlock.svelte";
   import Panel from "../components/Panel.svelte";
   import PrimaryButton from "../components/PrimaryButton.svelte";
+  import SelectInput from "../components/SelectInput.svelte";
   import Switch from "../components/Switch.svelte";
   import TextInput from "../components/TextInput.svelte";
   import type { ShowToast } from "../components/toastStack.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
-  import { getLanguage } from "../i18n/store.ts";
+  import { getLanguage, setLanguage } from "../i18n/store.ts";
   import {
     applyDeviceUiPrefs,
     cancelUiPrefsPersist,
     enqueueSettingsWrite,
+    persistUiPrefsDebounced,
   } from "../prefs/uiPrefs.ts";
   import { setSettingsUiBusy } from "../prefs/settingsBusy.svelte.ts";
+  import { revealDetails } from "../ui/motion.ts";
   import { getThemePreference } from "../theme/store.ts";
   import {
     AUDIO_TONE_HZ_MAX,
@@ -310,11 +313,31 @@
 {:else if !settings}
   <LoadingBlock label={i18n.t("settings.loading")} />
 {:else}
-  <div class="space-y-4">
+  <div class="space-y-6">
     <Panel>
-      <form class="space-y-3" onsubmit={(e) => void save(e)}>
-        <div class="space-y-3">
-          <h3 class="text-base font-semibold text-text-bright">{i18n.t("settings.general")}</h3>
+      <form class="space-y-4" onsubmit={(e) => void save(e)}>
+        <section class="space-y-4" aria-labelledby="general-title">
+          <h2 id="general-title" class="text-sm font-semibold text-text-bright">
+            {i18n.t("settings.general")}
+          </h2>
+          <label class="block max-w-xs">
+            <span class="mb-1.5 block text-sm font-semibold text-text-bright">
+              {i18n.t("nav.language")}
+            </span>
+            <SelectInput
+              value={i18n.language}
+              disabled={busy}
+              onchange={(event) => {
+                const value = event.currentTarget.value;
+                if (busy || (value !== "de" && value !== "en") || value === i18n.language) return;
+                setLanguage(value);
+                persistUiPrefsDebounced(0);
+              }}
+            >
+              <option value="de" lang="de">Deutsch</option>
+              <option value="en" lang="en">English</option>
+            </SelectInput>
+          </label>
           <Field label={i18n.t("settings.reset-days")} hint={i18n.t("settings.reset-hint")}>
             <TextInput
               type="number"
@@ -325,10 +348,15 @@
               required
             />
           </Field>
-        </div>
+        </section>
 
-        <div class="space-y-3 border-t border-border pt-3">
-          <h3 class="text-base font-semibold text-text-bright">{i18n.t("settings.led")}</h3>
+        <section
+          class="mt-5 space-y-4 border-t border-outline pt-5"
+          aria-labelledby="display-title"
+        >
+          <h2 id="display-title" class="text-sm font-semibold text-text-bright">
+            {i18n.t("settings.display")}
+          </h2>
           <Field label={i18n.t("settings.led-enabled")} hint={i18n.t("settings.led-enabled-hint")}>
             <Switch
               label={i18n.t("settings.led-enabled")}
@@ -339,24 +367,24 @@
               }}
             />
           </Field>
-        </div>
+          <div class="border-t border-border pt-4">
+            <Field label={i18n.t("settings.eink-dark")} hint={i18n.t("settings.eink-dark-hint")}>
+              <Switch
+                label={i18n.t("settings.eink-dark")}
+                checked={settings.einkDark}
+                disabled={busy}
+                onChange={(einkDark) => {
+                  if (settings) settings = { ...settings, einkDark };
+                }}
+              />
+            </Field>
+          </div>
+        </section>
 
-        <div class="space-y-3 border-t border-border pt-3">
-          <h3 class="text-base font-semibold text-text-bright">{i18n.t("settings.display")}</h3>
-          <Field label={i18n.t("settings.eink-dark")} hint={i18n.t("settings.eink-dark-hint")}>
-            <Switch
-              label={i18n.t("settings.eink-dark")}
-              checked={settings.einkDark}
-              disabled={busy}
-              onChange={(einkDark) => {
-                if (settings) settings = { ...settings, einkDark };
-              }}
-            />
-          </Field>
-        </div>
-
-        <div class="space-y-3 border-t border-border pt-3">
-          <h3 class="text-base font-semibold text-text-bright">{i18n.t("settings.speaker")}</h3>
+        <section class="mt-5 space-y-4 border-t border-outline pt-5" aria-labelledby="sound-title">
+          <h2 id="sound-title" class="text-sm font-semibold text-text-bright">
+            {i18n.t(settings.audioPresent ? "settings.sound" : "settings.speaker")}
+          </h2>
           <Field
             label={i18n.t("settings.speaker-installed")}
             hint={i18n.t("settings.speaker-installed-hint")}
@@ -376,186 +404,208 @@
               }}
             />
           </Field>
-        </div>
-
-        {#if settings.audioPresent}
-          <div class="space-y-3 border-t border-border pt-3">
-            <h3 class="text-base font-semibold text-text-bright">{i18n.t("settings.sound")}</h3>
-            <Field label={i18n.t("settings.audio-tx")} hint={i18n.t("settings.audio-tx-hint")}>
-              <Switch
-                label={i18n.t("settings.audio-tx")}
-                checked={settings.audioTxEnabled}
-                disabled={busy}
-                onChange={(audioTxEnabled) => {
-                  if (settings) settings = { ...settings, audioTxEnabled };
-                }}
-              />
-            </Field>
-            {#if settings.audioTxEnabled}
-              <Field
-                label={i18n.t("settings.audio-volume")}
-                hint={i18n.t("settings.audio-volume-hint")}
-              >
-                <TextInput
-                  type="number"
-                  min={AUDIO_VOLUME_MIN}
-                  max={AUDIO_VOLUME_MAX}
-                  bind:value={settings.audioTxVolume}
-                  disabled={busy}
-                  required
-                />
-              </Field>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <Field label={i18n.t("settings.tone-tx-hz")} hint={i18n.t("settings.tone-hz-hint")}>
-                  <TextInput
-                    type="number"
-                    min={AUDIO_TONE_HZ_MIN}
-                    max={AUDIO_TONE_HZ_MAX}
-                    bind:value={settings.txHz}
-                    disabled={busy}
-                    required
-                  />
-                </Field>
-                <Field label={i18n.t("settings.tone-tx-ms")} hint={i18n.t("settings.tone-ms-hint")}>
-                  <TextInput
-                    type="number"
-                    min={AUDIO_TONE_MS_MIN}
-                    max={AUDIO_TONE_MS_MAX}
-                    bind:value={settings.txMs}
-                    disabled={busy}
-                    required
-                  />
-                </Field>
-              </div>
-            {/if}
-            <Field label={i18n.t("settings.audio-rx")} hint={i18n.t("settings.audio-rx-hint")}>
-              <Switch
-                label={i18n.t("settings.audio-rx")}
-                checked={settings.audioRxEnabled}
-                disabled={busy}
-                onChange={(audioRxEnabled) => {
-                  if (settings) settings = { ...settings, audioRxEnabled };
-                }}
-              />
-            </Field>
-            {#if settings.audioRxEnabled}
-              <Field
-                label={i18n.t("settings.audio-volume")}
-                hint={i18n.t("settings.audio-volume-hint")}
-              >
-                <TextInput
-                  type="number"
-                  min={AUDIO_VOLUME_MIN}
-                  max={AUDIO_VOLUME_MAX}
-                  bind:value={settings.audioRxVolume}
-                  disabled={busy}
-                  required
-                />
-              </Field>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <Field label={i18n.t("settings.tone-rx-hz")} hint={i18n.t("settings.tone-hz-hint")}>
-                  <TextInput
-                    type="number"
-                    min={AUDIO_TONE_HZ_MIN}
-                    max={AUDIO_TONE_HZ_MAX}
-                    bind:value={settings.rxHz}
-                    disabled={busy}
-                    required
-                  />
-                </Field>
-                <Field label={i18n.t("settings.tone-rx-ms")} hint={i18n.t("settings.tone-ms-hint")}>
-                  <TextInput
-                    type="number"
-                    min={AUDIO_TONE_MS_MIN}
-                    max={AUDIO_TONE_MS_MAX}
-                    bind:value={settings.rxMs}
-                    disabled={busy}
-                    required
-                  />
-                </Field>
-              </div>
-            {/if}
-            {#if settings.audioTxEnabled || settings.audioRxEnabled}
-              <Field label={i18n.t("settings.quiet")} hint={i18n.t("settings.quiet-hint")}>
+          {#if settings.audioPresent}
+            <div in:revealDetails class="space-y-3 border-t border-border pt-4">
+              <Field label={i18n.t("settings.audio-tx")} hint={i18n.t("settings.audio-tx-hint")}>
                 <Switch
-                  label={i18n.t("settings.quiet")}
-                  checked={quietHoursEnabled}
+                  label={i18n.t("settings.audio-tx")}
+                  checked={settings.audioTxEnabled}
                   disabled={busy}
-                  onChange={(on) => {
-                    quietHoursEnabled = on;
-                    if (on && settings && settings.quietHourStart === settings.quietHourEnd) {
-                      settings = { ...settings, quietHourStart: 23, quietHourEnd: 8 };
-                    }
+                  onChange={(audioTxEnabled) => {
+                    if (settings) settings = { ...settings, audioTxEnabled };
                   }}
                 />
               </Field>
-              {#if quietHoursEnabled}
-                <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                  <div class="rounded-xl border border-border bg-bg px-3 py-2">
-                    <input
-                      type="time"
-                      step="3600"
+              {#if settings.audioTxEnabled}
+                <div class="space-y-3" in:revealDetails>
+                  <Field
+                    label={i18n.t("settings.audio-volume")}
+                    hint={i18n.t("settings.audio-volume-hint")}
+                  >
+                    <TextInput
+                      type="number"
+                      min={AUDIO_VOLUME_MIN}
+                      max={AUDIO_VOLUME_MAX}
+                      bind:value={settings.audioTxVolume}
                       disabled={busy}
                       required
-                      value={hourToTimeValue(settings.quietHourStart)}
-                      aria-label={i18n.t("settings.quiet-start")}
-                      class="w-full bg-transparent text-center text-text tabular-nums outline-none"
-                      oninput={(e) => {
-                        if (!settings) return;
-                        settings = {
-                          ...settings,
-                          quietHourStart: timeValueToHour(e.currentTarget.value),
-                        };
-                      }}
                     />
-                  </div>
-                  <span class="text-sm font-semibold text-muted" aria-hidden="true">–</span>
-                  <div class="rounded-xl border border-border bg-bg px-3 py-2">
-                    <input
-                      type="time"
-                      step="3600"
-                      disabled={busy}
-                      required
-                      value={hourToTimeValue(settings.quietHourEnd)}
-                      aria-label={i18n.t("settings.quiet-end")}
-                      class="w-full bg-transparent text-center text-text tabular-nums outline-none"
-                      oninput={(e) => {
-                        if (!settings) return;
-                        settings = {
-                          ...settings,
-                          quietHourEnd: timeValueToHour(e.currentTarget.value),
-                        };
-                      }}
-                    />
+                  </Field>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <Field
+                      label={i18n.t("settings.tone-tx-hz")}
+                      hint={i18n.t("settings.tone-hz-hint")}
+                    >
+                      <TextInput
+                        type="number"
+                        min={AUDIO_TONE_HZ_MIN}
+                        max={AUDIO_TONE_HZ_MAX}
+                        bind:value={settings.txHz}
+                        disabled={busy}
+                        required
+                      />
+                    </Field>
+                    <Field
+                      label={i18n.t("settings.tone-tx-ms")}
+                      hint={i18n.t("settings.tone-ms-hint")}
+                    >
+                      <TextInput
+                        type="number"
+                        min={AUDIO_TONE_MS_MIN}
+                        max={AUDIO_TONE_MS_MAX}
+                        bind:value={settings.txMs}
+                        disabled={busy}
+                        required
+                      />
+                    </Field>
                   </div>
                 </div>
               {/if}
+              <Field label={i18n.t("settings.audio-rx")} hint={i18n.t("settings.audio-rx-hint")}>
+                <Switch
+                  label={i18n.t("settings.audio-rx")}
+                  checked={settings.audioRxEnabled}
+                  disabled={busy}
+                  onChange={(audioRxEnabled) => {
+                    if (settings) settings = { ...settings, audioRxEnabled };
+                  }}
+                />
+              </Field>
+              {#if settings.audioRxEnabled}
+                <div class="space-y-3" in:revealDetails>
+                  <Field
+                    label={i18n.t("settings.audio-volume")}
+                    hint={i18n.t("settings.audio-volume-hint")}
+                  >
+                    <TextInput
+                      type="number"
+                      min={AUDIO_VOLUME_MIN}
+                      max={AUDIO_VOLUME_MAX}
+                      bind:value={settings.audioRxVolume}
+                      disabled={busy}
+                      required
+                    />
+                  </Field>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <Field
+                      label={i18n.t("settings.tone-rx-hz")}
+                      hint={i18n.t("settings.tone-hz-hint")}
+                    >
+                      <TextInput
+                        type="number"
+                        min={AUDIO_TONE_HZ_MIN}
+                        max={AUDIO_TONE_HZ_MAX}
+                        bind:value={settings.rxHz}
+                        disabled={busy}
+                        required
+                      />
+                    </Field>
+                    <Field
+                      label={i18n.t("settings.tone-rx-ms")}
+                      hint={i18n.t("settings.tone-ms-hint")}
+                    >
+                      <TextInput
+                        type="number"
+                        min={AUDIO_TONE_MS_MIN}
+                        max={AUDIO_TONE_MS_MAX}
+                        bind:value={settings.rxMs}
+                        disabled={busy}
+                        required
+                      />
+                    </Field>
+                  </div>
+                </div>
+              {/if}
+            </div>
+            {#if settings.audioTxEnabled || settings.audioRxEnabled}
+              <div in:revealDetails class="space-y-3 border-t border-border pt-5">
+                <h2 class="text-base font-semibold text-text-bright">{i18n.t("settings.quiet")}</h2>
+                <Field label={i18n.t("settings.quiet")} hint={i18n.t("settings.quiet-hint")}>
+                  <Switch
+                    label={i18n.t("settings.quiet")}
+                    checked={quietHoursEnabled}
+                    disabled={busy}
+                    onChange={(on) => {
+                      quietHoursEnabled = on;
+                      if (on && settings && settings.quietHourStart === settings.quietHourEnd) {
+                        settings = { ...settings, quietHourStart: 23, quietHourEnd: 8 };
+                      }
+                    }}
+                  />
+                </Field>
+                {#if quietHoursEnabled}
+                  <div in:revealDetails class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                    <div class="rounded-xl border border-border bg-bg px-3 py-2">
+                      <input
+                        type="time"
+                        step="3600"
+                        disabled={busy}
+                        required
+                        value={hourToTimeValue(settings.quietHourStart)}
+                        aria-label={i18n.t("settings.quiet-start")}
+                        class="w-full bg-transparent text-center text-text tabular-nums outline-none"
+                        oninput={(e) => {
+                          if (!settings) return;
+                          settings = {
+                            ...settings,
+                            quietHourStart: timeValueToHour(e.currentTarget.value),
+                          };
+                        }}
+                      />
+                    </div>
+                    <span class="text-sm font-semibold text-muted" aria-hidden="true">–</span>
+                    <div class="rounded-xl border border-border bg-bg px-3 py-2">
+                      <input
+                        type="time"
+                        step="3600"
+                        disabled={busy}
+                        required
+                        value={hourToTimeValue(settings.quietHourEnd)}
+                        aria-label={i18n.t("settings.quiet-end")}
+                        class="w-full bg-transparent text-center text-text tabular-nums outline-none"
+                        oninput={(e) => {
+                          if (!settings) return;
+                          settings = {
+                            ...settings,
+                            quietHourEnd: timeValueToHour(e.currentTarget.value),
+                          };
+                        }}
+                      />
+                    </div>
+                  </div>
+                {/if}
+              </div>
             {/if}
-          </div>
-        {/if}
+          {/if}
+        </section>
 
-        <PrimaryButton type="submit" loading={busy}>
-          {i18n.t("common.save")}
-        </PrimaryButton>
+        <div class="mt-5 border-t border-outline pt-4 sm:flex sm:justify-end">
+          <PrimaryButton type="submit" loading={busy} class="sm:w-auto sm:min-w-28">
+            {i18n.t("common.save")}
+          </PrimaryButton>
+        </div>
       </form>
 
-      <div class="mt-3">
+      <section
+        class="mt-5 space-y-4 border-t border-outline pt-5"
+        aria-labelledby="maintenance-title"
+      >
+        <h2 id="maintenance-title" class="text-sm font-semibold text-text-bright">
+          {i18n.t("settings.maintenance")}
+        </h2>
         <DangerButton disabled={busy} onclick={() => (confirmReboot = true)}>
           {i18n.t("settings.reboot")}
         </DangerButton>
-      </div>
-    </Panel>
-
-    <Panel>
-      <div class="flex flex-col gap-3">
-        <h3 class="inline-flex items-center gap-1.5 text-base font-semibold text-text-bright">
-          {i18n.t("settings.factory-reset")}
-          <InfoTip text={i18n.t("settings.factory-reset-hint")} />
-        </h3>
-        <DangerButton disabled={busy} onclick={() => (confirmFactory = true)}>
-          {i18n.t("settings.factory-reset-confirm")}
-        </DangerButton>
-      </div>
+        <div class="flex flex-col gap-3 rounded-xl border border-danger/35 bg-danger/5 p-4">
+          <h3 class="inline-flex items-center gap-1.5 text-sm font-semibold text-text-bright">
+            {i18n.t("settings.factory-reset")}
+            <InfoTip text={i18n.t("settings.factory-reset-hint")} />
+          </h3>
+          <DangerButton disabled={busy} onclick={() => (confirmFactory = true)}>
+            {i18n.t("settings.factory-reset-confirm")}
+          </DangerButton>
+        </div>
+      </section>
     </Panel>
 
     <ConfirmDialog

@@ -18,7 +18,7 @@ Colors: [COLORS.md](COLORS.md).
 | `/wifi` | Wi‑Fi settings |
 | `/wifi-testing` | STA test while SoftAP |
 | `/mqtt` | Broker + pairing |
-| `/settings` | Settings hub |
+| `/settings` | Legacy redirect to `/settings/device` |
 | `/settings/device` | Device / factory reset |
 | `/update` | OTA check / install |
 

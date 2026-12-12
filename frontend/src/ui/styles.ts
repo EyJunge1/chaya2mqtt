@@ -7,11 +7,11 @@ export const ACTIVE_ACCENT = "bg-accent/15 text-accent";
 export const HOVER_SURFACE = "hover:bg-surface-hover hover:text-text-bright";
 
 /** Hover for bordered interactive rows/cards. */
-export const HOVER_ROW = "hover:border-accent/40 hover:bg-surface-hover";
+export const HOVER_ROW = "hover:border-border hover:bg-surface-hover";
 
 export const ICON_WELL = `inline-flex items-center justify-center rounded-lg ${ACTIVE_ACCENT}`;
 
-export const SURFACE_CARD = "rounded-xl border border-border bg-surface";
+export const SURFACE_CARD = "rounded-[0.625rem] border border-outline bg-surface";
 
 export const EMPTY_STATE = "text-sm text-muted";
 

@@ -4,6 +4,7 @@
   import { api } from "../api/client.ts";
   import type { DeviceInfo, WifiIpMode, WifiScanAp, WifiStatus } from "../api/types.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
+  import { revealDetails } from "../ui/motion.ts";
   import { router } from "../nav/router.svelte.ts";
   import { cn } from "../ui/cn.ts";
   import { EMPTY_STATE, HOVER_ROW, dash } from "../ui/styles.ts";
@@ -308,7 +309,11 @@
   <Panel title={i18n.t("wifi.networks")}>
     {#snippet action()}
       <GhostButton type="button" onclick={() => void scan()} disabled={scanning}>
-        <RefreshCw size={14} class={scanning ? "animate-spin" : ""} aria-hidden="true" />
+        <RefreshCw
+          size={14}
+          class={scanning ? "motion-safe:animate-spin" : ""}
+          aria-hidden="true"
+        />
         {i18n.t("wifi.scan")}
       </GhostButton>
     {/snippet}
@@ -316,30 +321,32 @@
       {#if aps.length === 0}
         <p class={EMPTY_STATE}>{scanning ? i18n.t("wifi.searching") : i18n.t("wifi.none")}</p>
       {:else}
-        {#each aps as ap, index (`${ap.ssid}-${ap.rssi}-${index}`)}
-          <button
-            type="button"
-            onclick={() => {
-              if (ssid !== ap.ssid || ap.open) password = "";
-              ssid = ap.ssid;
-              pickedOpen = ap.open;
-              ssidDirty = true;
-            }}
-            class={cn(
-              "flex w-full items-center justify-between rounded-lg border border-border bg-bg px-3 py-2.5 text-left transition focus-ring",
-              HOVER_ROW,
-            )}
-          >
-            <span class="inline-flex items-center gap-2 text-sm text-text-bright">
-              <Wifi size={16} class="text-accent" aria-hidden="true" />
-              {ap.ssid || i18n.t("wifi.hidden")}
-              {#if !ap.open}
-                <Lock size={12} class="text-muted" aria-hidden="true" />
-              {/if}
-            </span>
-            <span class="text-xs text-muted">{ap.rssi} dBm</span>
-          </button>
-        {/each}
+        <div class="ui-reveal space-y-2">
+          {#each aps as ap, index (`${ap.ssid}-${ap.rssi}-${index}`)}
+            <button
+              type="button"
+              onclick={() => {
+                if (ssid !== ap.ssid || ap.open) password = "";
+                ssid = ap.ssid;
+                pickedOpen = ap.open;
+                ssidDirty = true;
+              }}
+              class={cn(
+                "flex w-full items-center justify-between rounded-lg border border-border bg-bg px-3 py-2.5 text-left transition focus-ring",
+                HOVER_ROW,
+              )}
+            >
+              <span class="inline-flex items-center gap-2 text-sm text-text-bright">
+                <Wifi size={16} class="text-accent" aria-hidden="true" />
+                {ap.ssid || i18n.t("wifi.hidden")}
+                {#if !ap.open}
+                  <Lock size={12} class="text-muted" aria-hidden="true" />
+                {/if}
+              </span>
+              <span class="text-xs text-muted">{ap.rssi} dBm</span>
+            </button>
+          {/each}
+        </div>
       {/if}
     </div>
   </Panel>
@@ -392,6 +399,7 @@
         />
         {#if mode === "static"}
           <div
+            in:revealDetails
             class="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface p-3 sm:grid-cols-2"
           >
             <Field label={i18n.t("wifi.ip")} hint={i18n.t("wifi.ip-hint")}>

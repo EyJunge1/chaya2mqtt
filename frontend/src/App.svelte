@@ -5,7 +5,7 @@
   import { isKnownRoute, router } from "./nav/router.svelte.ts";
   import DashboardPage from "./pages/DashboardPage.svelte";
   import MqttPage from "./pages/MqttPage.svelte";
-  import SettingsOverviewPage from "./pages/SettingsOverviewPage.svelte";
+
   import SettingsPage from "./pages/SettingsPage.svelte";
   import UpdatePage from "./pages/UpdatePage.svelte";
   import WifiPage from "./pages/WifiPage.svelte";
@@ -22,7 +22,7 @@
     if (mode === "sta" && path === "/wifi-testing") {
       return "/";
     }
-    return path;
+    return path === "/settings" ? "/settings/device" : path;
   });
 
   $effect(() => {
@@ -31,6 +31,8 @@
       router.replace("/");
     } else if (mode === "sta" && router.pathname === "/wifi-testing") {
       router.replace("/");
+    } else if (router.pathname === "/settings") {
+      router.replace("/settings/device");
     } else if (!isKnownRoute(router.pathname)) {
       router.replace("/");
     }
@@ -69,8 +71,6 @@
           onToast={device.showToast}
           onDeviceRefresh={device.refreshDevice}
         />
-      {:else if renderedPath === "/settings"}
-        <SettingsOverviewPage />
       {:else if renderedPath === "/settings/device"}
         <SettingsPage onToast={device.showToast} onDeviceRefresh={device.refreshDevice} />
       {:else if renderedPath === "/update"}

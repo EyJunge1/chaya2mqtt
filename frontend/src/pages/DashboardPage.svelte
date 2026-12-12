@@ -14,12 +14,14 @@
   import Alert from "../components/Alert.svelte";
   import Badge from "../components/Badge.svelte";
   import LinkButton from "../components/LinkButton.svelte";
-  import Panel from "../components/Panel.svelte";
+
+  import Link from "../components/Link.svelte";
   import PrimaryButton from "../components/PrimaryButton.svelte";
-  import StatusBadge from "../components/StatusBadge.svelte";
+  import type { IconComponent } from "../nav/settingsNav.ts";
   import type { ShowToast } from "../components/toastStack.ts";
   import WifiSetup from "../components/WifiSetup.svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
+  import { pulseCounter } from "../ui/motion.ts";
   import { wifiSignalIcon } from "../ui/wifiSignal.ts";
 
   let {
@@ -40,6 +42,9 @@
   let sendCooldownTimer: ReturnType<typeof setTimeout> | undefined;
   let awaitingHeartAck = $state(false);
   let queuedFromTx = $state(0);
+  let receivedCounter = $state<HTMLElement>();
+  let sentCounter = $state<HTMLElement>();
+  let previousRx: number | undefined;
 
   /** LED preamble (~400 ms) + PUBACK (5 s) + post-LED (~900 ms) + SSE slack. */
   const kHeartSendCooldownMs = 7000;
@@ -107,8 +112,15 @@
   $effect(() => {
     if (awaitingHeartAck && chaya.tx === queuedFromTx + 1) {
       awaitingHeartAck = false;
+      pulseCounter(sentCounter);
       onToast(i18n.t("toast.heart-sent"), "success");
     }
+  });
+
+  $effect(() => {
+    const received = chaya.rx;
+    if (previousRx !== undefined && received > previousRx) pulseCounter(receivedCounter);
+    previousRx = received;
   });
 
   $effect(() => {
@@ -135,69 +147,101 @@
       </Alert>
     {/if}
 
-    <div class="flex flex-wrap gap-2">
-      <StatusBadge
-        href="/wifi"
-        ok={wifi.connected}
-        icon={WifiIcon}
-        label={i18n.t("status.wifi")}
-        detailOk={i18n.t("status.wifi-ok")}
-        detailBad={i18n.t("status.wifi-bad")}
-      />
-      <StatusBadge
-        href="/mqtt"
-        ok={chaya.connected}
-        icon={MqttIcon}
-        neutral={!chaya.configured}
-        label={i18n.t("status.mqtt")}
-        detailOk={i18n.t("status.mqtt-ok")}
-        detailBad={i18n.t(chaya.configured ? "status.mqtt-bad" : "status.mqtt-unconfigured")}
-      />
-      <Badge
-        tone="neutral"
-        aria-label={`${i18n.t("dashboard.battery")}: ${batteryPct}%`}
-        title={`${i18n.t("dashboard.battery")}: ${batteryPct}%`}
+    {#snippet statusPill(
+      href: string,
+      label: string,
+      detail: string,
+      Icon: IconComponent,
+      tone: string,
+    )}
+      <Link
+        {href}
+        title={detail}
+        aria-label={`${label}: ${detail}`}
+        class="rounded-full hover:opacity-80 focus-ring"
       >
-        <span style:color={batteryColor} class="inline-flex">
-          <BatteryIcon size={18} aria-hidden="true" />
-        </span>
-        {batteryPct}%
-      </Badge>
-    </div>
+        <Badge>
+          <Icon size={18} class={tone} aria-hidden="true" />
+          {label}
+        </Badge>
+      </Link>
+    {/snippet}
 
-    <Panel title={i18n.t("dashboard.hearts")} hint={i18n.t("dashboard.hearts-hint")}>
-      <div class="mb-4 grid grid-cols-2 gap-3" data-testid="dashboard-hearts">
-        <div class="rounded-xl bg-bg px-3 py-4 text-center" data-testid="dashboard-rx">
-          <div
-            class="inline-flex items-center justify-center gap-1 text-xs uppercase tracking-wide text-muted"
-          >
-            <Heart size={12} fill="currentColor" class="text-accent" aria-hidden="true" />
-            {i18n.t("dashboard.rx")}
-          </div>
-          <div class="mt-1 text-3xl font-bold text-text-bright" data-testid="dashboard-rx-count">
-            {chaya.rx}
-          </div>
-        </div>
-        <div class="rounded-xl bg-bg px-3 py-4 text-center" data-testid="dashboard-tx">
-          <div
-            class="inline-flex items-center justify-center gap-1 text-xs uppercase tracking-wide text-muted"
-          >
-            <Heart size={12} fill="currentColor" class="text-accent" aria-hidden="true" />
-            {i18n.t("dashboard.tx")}
-          </div>
-          <div class="mt-1 text-3xl font-bold text-text-bright" data-testid="dashboard-tx-count">
-            {chaya.tx}
-          </div>
+    <section class="space-y-4 pb-3" aria-label={i18n.t("dashboard.hearts")}>
+      <div class="flex justify-center">
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          {@render statusPill(
+            "/wifi",
+            i18n.t("status.wifi"),
+            i18n.t(wifi.connected ? "status.wifi-ok" : "status.wifi-bad"),
+            WifiIcon,
+            wifi.connected ? "text-status-ok" : "text-warning",
+          )}
+          {@render statusPill(
+            "/mqtt",
+            i18n.t("status.mqtt"),
+            i18n.t(
+              !chaya.configured
+                ? "status.mqtt-unconfigured"
+                : !chaya.connected
+                  ? "status.mqtt-bad"
+                  : !chaya.paired
+                    ? "status.mqtt-unpaired"
+                    : "status.mqtt-ok",
+            ),
+            MqttIcon,
+            !chaya.configured
+              ? "text-muted"
+              : chaya.connected && chaya.paired
+                ? "text-status-ok"
+                : "text-warning",
+          )}
+          <Badge aria-label={`${i18n.t("dashboard.battery")}: ${batteryPct}%`}>
+            <span style:color={batteryColor} class="inline-flex">
+              <BatteryIcon size={18} aria-hidden="true" />
+            </span>
+            {batteryPct}%
+          </Badge>
         </div>
       </div>
-      <PrimaryButton
-        onclick={sendHeart}
-        loading={busy}
-        disabled={!chaya.connected || !chaya.paired || awaitingHeartAck}
+      {#if batteryPct < 15}
+        <Alert variant="warning">{i18n.t("dashboard.battery-critical")}</Alert>
+      {/if}
+      <dl
+        class="mx-auto grid max-w-sm grid-cols-2 divide-x divide-border text-center"
+        data-testid="dashboard-hearts"
       >
-        <Heart size={18} fill="currentColor" />
-        {i18n.t("dashboard.send-heart")}
-      </PrimaryButton>
-    </Panel>
+        <div data-testid="dashboard-rx">
+          <dt class="text-sm text-muted">{i18n.t("dashboard.rx")}</dt>
+          <dd
+            class="text-2xl font-semibold text-text-bright tabular-nums"
+            bind:this={receivedCounter}
+            data-testid="dashboard-rx-count"
+          >
+            {chaya.rx}
+          </dd>
+        </div>
+        <div data-testid="dashboard-tx">
+          <dt class="text-sm text-muted">{i18n.t("dashboard.tx")}</dt>
+          <dd
+            class="text-2xl font-semibold text-text-bright tabular-nums"
+            bind:this={sentCounter}
+            data-testid="dashboard-tx-count"
+          >
+            {chaya.tx}
+          </dd>
+        </div>
+      </dl>
+      <div class="mx-auto w-full max-w-sm">
+        <PrimaryButton
+          onclick={sendHeart}
+          loading={busy}
+          disabled={!chaya.connected || !chaya.paired || awaitingHeartAck}
+        >
+          <Heart size={18} fill="currentColor" aria-hidden="true" />
+          {i18n.t("dashboard.send-heart")}
+        </PrimaryButton>
+      </div>
+    </section>
   </div>
 {/if}

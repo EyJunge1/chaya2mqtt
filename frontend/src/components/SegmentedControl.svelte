@@ -85,8 +85,8 @@
   role="radiogroup"
   aria-label={label}
   class={cn(
-    "grid grid-cols-2 gap-1 rounded-xl border border-border bg-bg p-1",
-    compact && "shrink-0 rounded-lg",
+    "grid grid-cols-2 gap-0.5 rounded-lg border border-outline bg-bg p-0.5",
+    compact && "shrink-0",
     className,
   )}
   onkeydown={onKeydown}
@@ -101,8 +101,8 @@
       data-testid={option.testId}
       onclick={() => onChange(option.value)}
       class={cn(
-        "rounded-lg border border-transparent font-semibold transition focus-ring",
-        compact ? "px-2.5 py-2 text-xs" : "px-3 py-2 text-sm",
+        "min-h-9 rounded-md border border-transparent py-1 font-medium transition focus-ring md:min-h-7",
+        compact ? "px-1.5 text-xs" : "px-2.5 text-sm",
         HOVER_ROW,
         active ? "bg-surface text-text-bright shadow-sm" : "text-muted hover:text-text-bright",
       )}

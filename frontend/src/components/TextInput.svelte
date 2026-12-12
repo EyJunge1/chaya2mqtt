@@ -21,7 +21,7 @@
 <input
   {value}
   class={cn(
-    "w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none transition focus:border-accent",
+    "w-full min-h-11 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-base text-text md:min-h-9 md:text-sm outline-none transition focus:border-accent",
     className,
   )}
   oninput={(event) => {

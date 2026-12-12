@@ -13,8 +13,12 @@
 @theme {
   --color-bg: var(--ui-bg);
   --color-surface: var(--ui-surface);
+  --color-shell: var(--ui-shell);
+  --color-workspace: var(--ui-workspace);
   --color-surface-hover: var(--ui-surface-hover);
   --color-border: var(--ui-border);
+  --color-outline: var(--ui-border-subtle);
+  --color-accent-ink: var(--ui-accent-ink);
   --color-text: var(--ui-text);
   --color-text-bright: var(--ui-text-bright);
   --color-accent: var(--ui-accent);
@@ -31,11 +35,15 @@
   color-scheme: light;
   --ui-bg: #f5f5f5;
   --ui-surface: #ffffff;
-  --ui-surface-hover: #f5f5f5;
+  --ui-shell: var(--ui-surface);
+  --ui-workspace: var(--ui-bg);
+  --ui-surface-hover: #ebebeb;
   --ui-border: #d4d4d4;
+  --ui-border-subtle: #e5e5e5;
   --ui-text: #262626;
   --ui-text-bright: #262626;
   --ui-accent: #e85a9b;
+  --ui-accent-ink: #171717;
   --ui-danger: #ef4444;
   --ui-warning: #c9a400;
   --ui-status-ok: #00a156;
@@ -47,11 +55,15 @@
   color-scheme: dark;
   --ui-bg: #0a0a0a;
   --ui-surface: #141414;
-  --ui-surface-hover: #333333;
+  --ui-shell: var(--ui-surface);
+  --ui-workspace: var(--ui-bg);
+  --ui-surface-hover: #222222;
   --ui-border: #333333;
+  --ui-border-subtle: #1e1e1e;
   --ui-text: #f5f5f5;
   --ui-text-bright: #f5f5f5;
   --ui-accent: #ef7ab4;
+  --ui-accent-ink: #171717;
   --ui-danger: #e98a8a;
   --ui-warning: #e4d67f;
   --ui-status-ok: #76d39e;
@@ -79,6 +91,8 @@ body {
     Segoe UI,
     Roboto,
     sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   text-rendering: optimizeLegibility;
   user-select: none;
   -webkit-user-select: none;
@@ -139,6 +153,25 @@ html.theme-reveal::view-transition-new(root) {
   }
   to {
     clip-path: circle(var(--theme-reveal-radius) at var(--theme-reveal-origin));
+  }
+}
+
+@keyframes ui-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-reveal {
+    animation: ui-reveal 160ms ease-out;
+  }
+
+  .ui-reveal:focus-within {
+    animation: none;
   }
 }
 

@@ -19,13 +19,13 @@
 
 <Link
   {href}
-  class={cn("flex items-center gap-3 px-4 py-4 text-left focus-ring", HOVER_ROW, SURFACE_CARD)}
+  class={cn("flex items-center gap-2.5 px-3 py-3 text-left focus-ring", HOVER_ROW, SURFACE_CARD)}
 >
-  <span class={cn(ICON_WELL, "h-10 w-10")}>
-    <Icon size={20} aria-hidden="true" />
+  <span class={cn(ICON_WELL, "size-8 shrink-0")}>
+    <Icon size={16} aria-hidden="true" />
   </span>
   <span class="min-w-0">
-    <span class="block font-semibold text-text-bright">{title}</span>
+    <span class="block text-sm font-semibold text-text-bright">{title}</span>
     {#if subtitle}
       <span class="block truncate text-sm text-muted">{subtitle}</span>
     {/if}

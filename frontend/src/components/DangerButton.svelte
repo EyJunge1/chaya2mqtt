@@ -20,14 +20,14 @@
   disabled={disabled || loading}
   aria-busy={loading || undefined}
   class={cn(
-    "w-full rounded-xl border border-danger/35 bg-danger/10 px-4 py-3.5 text-base font-semibold text-danger transition enabled:hover:bg-danger/20 disabled:opacity-50 focus-ring",
+    "w-full min-h-11 rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 text-sm font-medium md:min-h-9 text-danger transition enabled:hover:bg-danger/20 disabled:opacity-50 focus-ring",
     className,
   )}
   {...rest}
 >
   <span class="inline-flex items-center justify-center gap-2">
     {#if loading}
-      <Spinner size={18} class="text-current" />
+      <Spinner size={16} class="text-current" />
     {/if}
     {@render children()}
   </span>

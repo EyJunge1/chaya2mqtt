@@ -40,9 +40,14 @@ make monitor
 
 Or flash in Chrome/Edge: [web flasher](https://eyjunge1.github.io/chaya2mqtt/). Local flasher: [flasher/README.md](../../flasher/README.md).
 
-## Editor diagnostics
+## Firmware dependency pins
 
-Run `make compiledb` after changing PlatformIO platforms or libraries. Zed's project settings allow clangd to read the standard library paths from the PlatformIO Xtensa compiler. If you use another editor, configure clangd's `--query-driver` for your installed Xtensa compilers. Restart clangd if it still shows errors from the old database.
+[`platformio.ini`](../../platformio.ini) is the source of truth for the platform, Arduino-ESP32 commit, prebuilt ESP-IDF libraries, and C/C++ library versions. The release environment inherits these pins from `esp32s3`.
+
+> [!IMPORTANT]
+> When updating Arduino-ESP32, use the prebuilt ESP-IDF libraries listed in that commit’s package index. Do not select the framework and SDK independently.
+
+After an update, build `pio run -e esp32s3-release`, regenerate the editor compilation database if needed, and run `make check`.
 
 ## Related
 

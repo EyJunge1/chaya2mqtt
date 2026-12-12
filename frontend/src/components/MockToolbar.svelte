@@ -119,7 +119,7 @@
     { path: "/wifi", label: "Wi-Fi" },
     { path: "/wifi-testing", label: "Testing page" },
     { path: "/mqtt", label: "MQTT" },
-    { path: "/settings", label: "Settings" },
+
     { path: "/settings/device", label: "Device" },
     { path: "/update", label: "Update" },
   ] as const;

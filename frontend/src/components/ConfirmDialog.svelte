@@ -36,6 +36,7 @@
     if (open && !el.open) {
       if (typeof el.showModal === "function") el.showModal();
       else el.setAttribute("open", "");
+      el.querySelector<HTMLButtonElement>("[data-dialog-cancel]")?.focus();
     }
     if (!open && el.open) {
       if (typeof el.close === "function") el.close();
@@ -52,17 +53,17 @@
     e.preventDefault();
     if (!confirming) onCancel();
   }}
-  class="m-auto w-[min(92vw,24rem)] rounded-2xl border border-border bg-surface p-0 text-text shadow-dialog backdrop:bg-black/55 open:flex open:flex-col"
+  class="confirm-dialog m-auto max-h-[calc(100dvh-2rem)] w-[min(92vw,24rem)] overflow-hidden rounded-[0.875rem] border border-outline bg-surface p-0 text-text shadow-dialog backdrop:bg-black/55 open:flex open:flex-col"
 >
-  <div class="space-y-2 px-5 pt-5 pb-4">
-    <h2 id={titleId} class="text-lg font-semibold text-text-bright">
+  <div class="min-h-0 space-y-2 overflow-y-auto px-4 pt-4 pb-3">
+    <h2 id={titleId} class="text-base font-semibold text-text-bright">
       {title}
     </h2>
     <p id={descriptionId} class="text-sm text-muted">
       {description}
     </p>
   </div>
-  <div class="flex flex-col gap-2 border-t border-border px-5 py-4 sm:flex-row-reverse">
+  <div class="flex shrink-0 flex-col gap-2 border-t border-outline px-4 py-3 sm:flex-row-reverse">
     {#if confirmVariant === "primary"}
       <PrimaryButton
         type="button"
@@ -85,6 +86,7 @@
     <SecondaryButton
       type="button"
       disabled={confirming}
+      data-dialog-cancel
       onclick={onCancel}
       class="sm:w-auto sm:min-w-32 sm:px-5"
     >
@@ -92,3 +94,45 @@
     </SecondaryButton>
   </div>
 </dialog>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .confirm-dialog {
+      opacity: 0;
+      scale: 0.97;
+      transition:
+        opacity 160ms ease,
+        scale 180ms ease-out,
+        overlay 180ms allow-discrete,
+        display 180ms allow-discrete;
+    }
+
+    .confirm-dialog[open] {
+      opacity: 1;
+      scale: 1;
+    }
+
+    .confirm-dialog::backdrop {
+      opacity: 0;
+      transition:
+        opacity 160ms ease,
+        overlay 180ms allow-discrete,
+        display 180ms allow-discrete;
+    }
+
+    .confirm-dialog[open]::backdrop {
+      opacity: 1;
+    }
+
+    @starting-style {
+      .confirm-dialog[open] {
+        opacity: 0;
+        scale: 0.97;
+      }
+
+      .confirm-dialog[open]::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+</style>

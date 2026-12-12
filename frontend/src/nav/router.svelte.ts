@@ -44,7 +44,7 @@ export const KNOWN_ROUTES = [
   "/wifi",
   "/wifi-testing",
   "/mqtt",
-  "/settings",
+
   "/settings/device",
   "/update",
 ] as const;

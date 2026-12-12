@@ -1,32 +1,16 @@
-![Chaya2MQTT – send a little heart](../pics/banner.png)
+# Chaya2MQTT
 
-[![Release](https://img.shields.io/github/v/release/EyJunge1/chaya2mqtt?style=flat-square&logo=github&logoColor=white&color=blue)](https://github.com/EyJunge1/chaya2mqtt/releases/latest) [![Web flasher](https://img.shields.io/badge/web%20flasher-install-red?style=flat-square&logo=googlechrome&logoColor=white)](https://eyjunge1.github.io/chaya2mqtt/) [![License](https://img.shields.io/github/license/EyJunge1/chaya2mqtt?style=flat-square&logo=gnu&logoColor=white&color=blueviolet)](../../LICENSE)
+[![Release](https://img.shields.io/github/v/release/EyJunge1/chaya2mqtt?style=flat-square&logo=github&logoColor=white&color=e85a9b)](https://github.com/EyJunge1/chaya2mqtt/releases/latest) [![Web flasher](https://img.shields.io/badge/web%20flasher-install-e85a9b?style=flat-square&logo=googlechrome&logoColor=white)](https://eyjunge1.github.io/chaya2mqtt/) [![License](https://img.shields.io/github/license/EyJunge1/chaya2mqtt?style=flat-square&color=blueviolet)](../../LICENSE) [![Docs](https://img.shields.io/badge/docs-guides-success?style=flat-square)](../../docs/README.md)
 
-Sprachen: [🇬🇧](../../README.md) | **🇩🇪**
+[English](../../README.md) · **Deutsch**
 
-Schick jemandem Besonderem ein kleines Herz—egal wie weit weg.
+Schick ein kleines Herz per MQTT. Drück den Knopf an einem [ESP32-S3-E-Paper-Display](https://docs.waveshare.com/ESP32-S3-ePaper-1.54G), und auf dem anderen erscheint ein Herz. Beide Displays zählen gesendete und empfangene Herzen.
 
-Chaya2MQTT verbindet zwei Personen über [Waveshare ESP32-S3 E-Paper-Displays](https://docs.waveshare.com/ESP32-S3-ePaper-1.54G)—jede Person kann mehrere Boards haben (Zuhause, Büro, …).
+### Installation
 
-Drück den Knopf auf deinem, und auf ihrem erscheint ein rotes Herz.
+> [!TIP]
+> Verbinde das Board per USB-C und öffne den [Web-Flasher](https://eyjunge1.github.io/chaya2mqtt/) in Chrome oder Edge. Danach geht es mit der [Ersteinrichtung](../../docs/getting-started.md) weiter.
 
-Jedes Display zählt die Herzen, die du gesendet und empfangen hast—MQTT trägt sie leise zwischen euch hin und her.
+### Dokumentation
 
-### Produkt
-
-![Chaya2MQTT am Gerät](../pics/front.jpg)
-
-| Online                                               | Produkttitel                                         | SoftAP-Setup                                  | Offline                                                  | Ausschalten                                   |
-| ---------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------- | --------------------------------------------- |
-| ![Online heart with RX/TX](../pics/heart-online.png) | ![Centered product title](../pics/product-title.png) | ![WIFI QR setup splash](../pics/setup-qr.png) | ![Cracked heart when offline](../pics/heart-offline.png) | ![Power-off heart-off](../pics/power-off.png) |
-
-> [!NOTE]
-> Öffne den [Web-Flasher](https://eyjunge1.github.io/chaya2mqtt/) in Chrome oder Edge, schließe USB-C an und installiere.
-
-## Docs
-
-Setup, Runtime, Hardware (inkl. druckbares Gehäuse) und Contributor-Docs: [docs/README.md](../../docs/README.md).
-
-## Lizenz
-
-[GNU GPL v3.0 only](../../LICENSE)
+[Ersteinrichtung](../../docs/getting-started.md) · [Doku-Index](../../docs/README.md) · [Gerätebilder](../../docs/hardware/gallery.md) · [Simulator](../../docs/webui/SIM.md) (Englisch)

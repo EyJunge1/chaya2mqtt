@@ -15,8 +15,58 @@ test("app boots and navigates @smoke", async ({ page }) => {
   await page.getByRole("link", { name: "MQTT" }).first().click();
   await expect(page).toHaveURL(/\/mqtt$/);
   await expect(page.getByText("a1b2c3").first()).toBeVisible();
-  await page.getByRole("link", { name: "Settings" }).first().click();
-  await expect(page).toHaveURL(/\/settings$/);
+  await page.getByRole("group", { name: "Settings" }).getByRole("link", { name: "Device" }).click();
+  await expect(page).toHaveURL(/\/settings\/device$/);
+  await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
+});
+
+test("mobile sidebar opens from the header and closes after navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await waitForAppReady(page);
+  await page.getByRole("button", { name: "Close simulator" }).click();
+  const toggle = page.getByRole("button", { name: "Expand sidebar" });
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await toggle.click();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).not.toBeVisible();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await drawer.getByRole("link", { name: "Device" }).click();
+  await expect(page).toHaveURL(/\/settings\/device$/);
+  await expect(drawer).not.toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/settings\/device$/);
+});
+
+test("desktop workspace is framed, mobile and AP setup stay flush", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await waitForAppReady(page);
+  const workspace = page.getByTestId("workspace");
+  await expect(workspace).toHaveCSS("border-top-width", "1px");
+  await expect(workspace).toHaveCSS("margin-right", "8px");
+  await expect(workspace).toHaveCSS("margin-top", "8px");
+  await expect(page.getByRole("complementary")).toHaveCSS("width", "268px");
+  const scroller = page.getByTestId("content-scroll");
+  await expect(scroller).toHaveCSS("scrollbar-width", "thin");
+  await expect(scroller).toHaveCSS("scrollbar-gutter", "stable");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: /Wi.Fi connected/i })).toHaveAttribute(
+    "href",
+    "/wifi",
+  );
+  await main.getByRole("link", { name: /MQTT connected/i }).click();
+  await expect(page).toHaveURL(/\/mqtt$/);
+  await expect(workspace).toHaveCSS("border-top-width", "1px");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(workspace).toHaveCSS("border-top-width", "0px");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await resetMock(request, "ap-setup");
+  await waitForAppReady(page);
+  await expect(workspace).toHaveCSS("border-top-width", "0px");
 });
 
 test("mqtt save and unpair @smoke", async ({ page, request }) => {
@@ -138,6 +188,9 @@ test("battery critical icon from simulator scenario @smoke", async ({ page, requ
   await waitForAppReady(page);
   await expect(page.getByLabel(/Battery: 8%/i)).toBeVisible();
   await expect(page.getByText("8%")).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Battery critically low" }),
+  ).toBeVisible();
 });
 
 test("ota install confirm starts downloading", async ({ page, request }) => {
@@ -172,7 +225,7 @@ test("factory reset confirm posts and enters AP setup", async ({ page, request }
     .getByRole("main")
     .getByRole("button", { name: /Delete everything|Alles löschen/i })
     .click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Cancel" })).toBeFocused();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /Delete everything|Alles löschen/i })

@@ -1,48 +1,42 @@
-# UI-Farben (Chaya2MQTT)
+# UI colors
 
-[← Web UI](README.md) · [Docs hub](../README.md)
+← [Web UI](./README.md) · [Guide index](../README.md)
 
-Kleine **semantische** Palette: Neutrals + Accent + Status (Light/Dark).  
-Keine Extra-Hues pro Feature — Komponenten nutzen Tokens, nicht eigene Hex-Werte.
+Chaya2MQTT uses a small semantic palette: neutrals, a pink accent, and status colors. The tokens are defined in [`frontend/src/index.css`](../../frontend/src/index.css) and [`flasher/src/index.css`](../../flasher/src/index.css).
 
-Single source of truth für die Web-UI: CSS-Variablen `--ui-*` in
-
-- [`frontend/src/index.css`](../../frontend/src/index.css) (Admin)
-- [`flasher/src/index.css`](../../flasher/src/index.css) (Web-Flasher — gleiche Palette)
-
-Theme-Umschaltung: `data-theme="light"|"dark"` auf `<html>` (siehe `frontend/src/theme/`).
-
-Tailwind nutzt die Aliase `--color-*` aus dem `@theme`-Block (`bg-bg`, `text-accent`, `border-border`, …).
+The theme sets `data-theme="light"` or `data-theme="dark"` on `<html>`. Tailwind exposes the tokens through aliases such as `bg-bg`, `text-accent`, and `border-border`.
 
 ## Tokens
 
-| Token | Light | Dark | Verwendung |
-|-------|-------|------|------------|
-| `--ui-bg` | `#f5f5f5` | `#0a0a0a` | Seitenhintergrund, `body`, Inputs |
-| `--ui-surface` | `#ffffff` | `#141414` | Karten, Sidebar, Dialoge, Badges |
-| `--ui-surface-hover` | `#f5f5f5` | `#333333` | Hover auf Nav / Zeilen / Buttons |
-| `--ui-border` | `#d4d4d4` | `#333333` | Rahmen, Trenner |
-| `--ui-text` | `#262626` | `#f5f5f5` | Fließtext |
-| `--ui-text-bright` | `#262626` | `#f5f5f5` | Überschriften, betonte Werte |
-| `--ui-accent` | `#e85a9b` | `#ef7ab4` | Primärfarbe, aktive Nav, CTAs |
-| `--ui-danger` | `#ef4444` | `#e98a8a` | Fehler, destruktive Aktionen |
-| `--ui-warning` | `#c9a400` | `#e4d67f` | Warnungen, Reconnect-Hinweise |
-| `--ui-status-ok` | `#00a156` | `#76d39e` | OK / online |
-| `--ui-muted` | `#525252` | `#b8b8b8` | Sekundärtext, inaktive Nav |
-| `--ui-ring` | `#e85a9b` | `#ef7ab4` | Focus-Ring (`focus-ring`) |
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--ui-bg` | `#f5f5f5` | `#0a0a0a` | Page and input backgrounds |
+| `--ui-surface` | `#ffffff` | `#141414` | Cards, dialogs, badges |
+| `--ui-surface-hover` | `#ebebeb` | `#222222` | Device UI hover; flasher: `#f5f5f5` / `#333333` |
+| `--ui-accent-ink` | `#171717` | `#171717` | Text on filled pink buttons |
+| `--ui-border-subtle` | `#e5e5e5` | `#1e1e1e` | Subtle workspace and card outlines |
+| `--ui-border` | `#d4d4d4` | `#333333` | Borders and dividers |
+| `--ui-text` | `#262626` | `#f5f5f5` | Body text |
+| `--ui-text-bright` | `#262626` | `#f5f5f5` | Headings and emphasized values |
+| `--ui-accent` | `#e85a9b` | `#ef7ab4` | Primary actions and active navigation |
+| `--ui-danger` | `#ef4444` | `#e98a8a` | Errors and destructive actions |
+| `--ui-warning` | `#c9a400` | `#e4d67f` | Warnings and reconnect notices |
+| `--ui-status-ok` | `#00a156` | `#76d39e` | Healthy or online status |
+| `--ui-muted` | `#525252` | `#b8b8b8` | Secondary text and inactive navigation |
+| `--ui-ring` | `#e85a9b` | `#ef7ab4` | Keyboard focus ring |
 
-Shadows (kein Light/Dark-Split): `--shadow-elevated`, `--shadow-dialog` im jeweiligen `@theme`-Block.
+`--shadow-elevated` and `--shadow-dialog` are defined in each stylesheet’s `@theme` block and do not switch with the theme.
 
-## Regeln
+## Device UI surfaces
 
-1. **Keine neuen Hardcoded-Hex** in Komponenten — immer Token / Tailwind-Alias.
-2. Farbwerte in den beiden `index.css`-Dateien synchron halten. Die erste Hintergrundfarbe in `frontend/index.html` muss zu `--ui-bg` passen, damit es beim Laden nicht flackert.
-3. E-Ink-Display-Farben gehören **nicht** hierher (siehe Preview-Skript / Firmware).
+On desktop, `--ui-shell` sets the sidebar background to white in light mode and charcoal in dark mode. `--ui-workspace` gives the main area and its header a light gray or near-black background. These roles do not change the cards, inputs, or web flasher.
 
-## Typografie und Icons
+## Typography and icons
 
-Die Geräte-UI verwendet lokal eingebettetes Inter (lateinischer Zeichensatz, variable Gewichte 400–700) mit Systemschrift als Fallback. Navigation verwendet Gewicht 500, Überschriften 600. Lucide-Icons mit dem Standardgewicht verwenden zentral `--ui-icon-stroke`; bewusst abweichende Strichstärken bleiben erhalten.
+The device UI bundles Inter (Latin subset, variable weights 400–700) with a system font fallback. Navigation uses weight 500; headings use 600. `--ui-icon-stroke` applies to Lucide icons with the default stroke width; intentionally different weights stay unchanged.
 
-## Bekannte Ausnahmen
+## Guidelines
 
-- Batterie-Anzeigen auf dem Dashboard nutzen teils `color-mix` mit festen Hex-Werten (`#f59e0b`, `#22c55e`, `#e53935`) — langfristig an Status-Tokens anbinden.
+1. Use semantic tokens or Tailwind aliases, not new hex values in components.
+2. Keep shared tokens consistent across both stylesheets. The initial background in [`frontend/index.html`](../../frontend/index.html) must match `--ui-bg` to avoid a flash during boot.
+3. Keep the e-paper display palette separate. The dashboard battery indicator currently uses `color-mix` with fixed colors (`#f59e0b`, `#22c55e`, `#e53935`).

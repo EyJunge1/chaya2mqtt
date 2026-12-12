@@ -138,21 +138,27 @@
     <p
       role="status"
       aria-busy={status.state === "testing" || undefined}
-      class="inline-flex items-center gap-2 text-sm text-text-bright"
+      class="min-h-6 text-sm text-text-bright"
     >
-      {#if status.state === "testing"}
-        <Spinner size={16} />
-      {/if}
-      {statusText}
+      {#key status.state}
+        <span class="ui-reveal inline-flex items-center gap-2">
+          {#if status.state === "testing"}
+            <Spinner size={16} />
+          {/if}
+          {statusText}
+        </span>
+      {/key}
     </p>
   </Panel>
-  {#if status.state === "fail"}
-    <PrimaryButton loading={busy} onclick={() => void retry()}>
-      {i18n.t("common.retry")}
-    </PrimaryButton>
-  {:else if status.state === "ok"}
-    <PrimaryButton loading={busy} onclick={() => void commit()}>
-      {i18n.t("wifi-test.commit")}
-    </PrimaryButton>
-  {/if}
+  <div class="min-h-11 md:min-h-9">
+    {#if status.state === "fail"}
+      <PrimaryButton class="ui-reveal" loading={busy} onclick={() => void retry()}>
+        {i18n.t("common.retry")}
+      </PrimaryButton>
+    {:else if status.state === "ok"}
+      <PrimaryButton class="ui-reveal" loading={busy} onclick={() => void commit()}>
+        {i18n.t("wifi-test.commit")}
+      </PrimaryButton>
+    {/if}
+  </div>
 </div>

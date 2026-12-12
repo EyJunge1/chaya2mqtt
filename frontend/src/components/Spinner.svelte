@@ -5,4 +5,8 @@
   let { size = 18, class: className = "" }: { size?: number; class?: string } = $props();
 </script>
 
-<LoaderCircle {size} class={cn("animate-spin text-accent", className)} aria-hidden="true" />
+<LoaderCircle
+  {size}
+  class={cn("motion-safe:animate-spin text-accent", className)}
+  aria-hidden="true"
+/>

@@ -5,7 +5,12 @@
 Target board: [Waveshare ESP32-S3-ePaper-1.54G](https://docs.waveshare.com/ESP32-S3-ePaper-1.54G) (SKU **34586**).
 Pin map: [`src/hw/pins_esp32_waveshare.hpp`](../../src/hw/pins_esp32_waveshare.hpp) (alias [`pins.hpp`](../../src/hw/pins.hpp)).
 
-Printable snap-fit case (battery + USB-only): [MakerWorld](https://makerworld.com/de/models/3505578-waveshare-esp32-s3-epaper-1-54-case-chaya2mqtt#profileId-4005122). Remove the rear SPI header and the speaker before assembly.
+## 3D-printable case
+
+[Open the Chaya2MQTT snap-fit case and print profile on MakerWorld](https://makerworld.com/de/models/3505578-waveshare-esp32-s3-epaper-1-54-case-chaya2mqtt#profileId-4005122). The case has battery-powered and USB-only variants.
+
+> [!IMPORTANT]
+> Remove the rear SPI header and the speaker before assembling the case.
 
 ## Pins (summary)
 
@@ -41,4 +46,4 @@ Touch / unused RTC INT lines are held off ([`src/hw/touch_hold.*`](../../src/hw/
 - BOOT / LED / audio: [../app/UX.md](../app/UX.md)
 - E-Ink views: [../app/DISPLAY.md](../app/DISPLAY.md)
 - Runtime tasks: [../app/README.md](../app/README.md)
-- Product photos: [../../README.md](../../README.md)
+- Product photos: [Device gallery](./gallery.md)
