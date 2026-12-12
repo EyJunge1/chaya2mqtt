@@ -170,11 +170,8 @@
       : pages,
   );
 
-  function defaultPos(width: number): { x: number; y: number } {
-    return {
-      x: Math.max(MARGIN, window.innerWidth - width - MARGIN),
-      y: MARGIN,
-    };
+  function defaultPos(el: HTMLElement): { x: number; y: number } {
+    return { x: el.offsetLeft, y: el.offsetTop };
   }
 
   function clampPos(x: number, y: number, el: HTMLElement): { x: number; y: number } {
@@ -195,7 +192,8 @@
   }
 
   function ensurePos(el: HTMLDivElement) {
-    const base = untrack(() => pos) ?? readPos() ?? defaultPos(el.offsetWidth);
+    const base = untrack(() => pos);
+    if (!base) return;
     const next = clampPos(base.x, base.y, el);
     const prev = untrack(() => pos);
     if (!prev || prev.x !== next.x || prev.y !== next.y) {
@@ -207,7 +205,7 @@
     if (e.button !== 0 || !panelEl) return;
     e.preventDefault();
     ensurePos(panelEl);
-    const current = untrack(() => pos) ?? defaultPos(panelEl.offsetWidth);
+    const current = untrack(() => pos) ?? defaultPos(panelEl);
     dragSession = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -336,10 +334,14 @@
 {#if import.meta.env.MODE === "sim" || import.meta.env.MODE === "test"}
   <div
     bind:this={panelEl}
-    class="fixed z-40 w-[min(16rem,calc(100vw-1.5rem))] rounded-xl border border-border bg-surface/95 p-2 text-xs shadow-lg backdrop-blur"
+    class={cn(
+      "fixed z-40 rounded-xl border border-border bg-surface/95 p-2 text-xs shadow-lg backdrop-blur",
+      open ? "w-[min(16rem,calc(100vw-1.5rem))]" : "w-max gap-2",
+    )}
     style:left={pos ? `${pos.x}px` : undefined}
-    style:top={pos ? `${pos.y}px` : "0.75rem"}
+    style:top={pos ? `${pos.y}px` : open ? "0.75rem" : undefined}
     style:right={pos ? "auto" : "0.75rem"}
+    style:bottom={!pos && !open ? "max(0.75rem, env(safe-area-inset-bottom))" : undefined}
   >
     <div class="flex w-full items-center gap-1">
       <button

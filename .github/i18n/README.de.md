@@ -4,13 +4,16 @@
 
 [English](../../README.md) · **Deutsch**
 
-Schick ein kleines Herz per MQTT. Drück den Knopf an einem [ESP32-S3-E-Paper-Display](https://docs.waveshare.com/ESP32-S3-ePaper-1.54G), und auf dem anderen erscheint ein Herz. Beide Displays zählen gesendete und empfangene Herzen.
+**Schick ein kleines Herz an jemanden, der weit weg ist.** Drück den Knopf an deinem [ESP32-S3-E-Paper-Display](https://docs.waveshare.com/ESP32-S3-ePaper-1.54G), und auf dem anderen Gerät erscheint ein Herz. MQTT überträgt die Nachricht; beide Displays zählen gesendete und empfangene Herzen.
 
-### Installation
+[<img src="../pics/front.jpg" alt="Chaya2MQTT auf einem Waveshare-E-Paper-Display" width="300">](../../docs/hardware/gallery.md)
 
-> [!TIP]
-> Verbinde das Board per USB-C und öffne den [Web-Flasher](https://eyjunge1.github.io/chaya2mqtt/) in Chrome oder Edge. Danach geht es mit der [Ersteinrichtung](../../docs/getting-started.md) weiter.
+### Zum Nachbauen
 
-### Dokumentation
+1. **Installieren:** Verbinde jedes Board per USB-C und öffne den [Web-Flasher](https://eyjunge1.github.io/chaya2mqtt/) in Chrome oder Edge.
+2. **Koppeln:** Verbinde beide Geräte mit WLAN und demselben MQTT-Broker. Die [Ersteinrichtung](../../docs/getting-started.md) zeigt dir, wie das geht.
+3. **Drucken (optional):** Das [Steckgehäuse mit Druckprofil gibt es auf MakerWorld](https://makerworld.com/de/models/3505578-waveshare-esp32-s3-epaper-1-54-case-chaya2mqtt#profileId-4005122). Lies vorher die [Montagehinweise](../../docs/hardware/README.md#3d-printable-case).
 
-[Ersteinrichtung](../../docs/getting-started.md) · [Doku-Index](../../docs/README.md) · [Gerätebilder](../../docs/hardware/gallery.md) · [Simulator](../../docs/webui/SIM.md) (Englisch)
+### Mehr erfahren
+
+[Weitere Gerätebilder](../../docs/hardware/gallery.md) · [Hardware](../../docs/hardware/README.md) · [Simulator](../../docs/webui/SIM.md) · [Doku-Index](../../docs/README.md) (Englisch)

@@ -63,6 +63,32 @@ test("shows a top-edge loading indicator only while waiting for the device", asy
   await expect(line).toHaveCount(0);
 });
 
+test("device help stays inside a narrow viewport without adding horizontal scroll", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await resetMock(request);
+  await page.goto("/settings/device");
+  await page.getByRole("button", { name: "Close simulator" }).click();
+  const scroll = page.getByTestId("content-scroll");
+  const maintenance = page
+    .getByRole("heading", { name: "Maintenance" })
+    .locator("..")
+    .locator("..");
+  const trigger = maintenance.getByRole("button", { name: "More information" });
+  await expect(trigger).toBeVisible();
+  expect(await scroll.evaluate((el) => el.scrollWidth)).toBe(320);
+  await trigger.hover();
+  const tip = maintenance.getByRole("tooltip");
+  await expect(tip).toBeVisible();
+  const rect = await tip.boundingBox();
+  expect(rect?.x).toBeGreaterThanOrEqual(0);
+  expect(rect!.x + rect!.width).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Escape");
+  await expect(tip).not.toBeVisible();
+});
+
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`switches appearance with motion preference: ${reducedMotion}`, async ({
     page,

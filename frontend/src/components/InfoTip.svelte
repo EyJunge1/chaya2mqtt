@@ -16,6 +16,68 @@
   let open = $state(false);
   let rootEl: HTMLSpanElement | undefined = $state();
   let canHover = $state(true);
+  let tipEl = $state<HTMLSpanElement>();
+
+  $effect(() => {
+    const tip = tipEl;
+    if (!tip || !open || !rootEl) return;
+    const trigger = rootEl;
+    const preferredSide = placement;
+    const nativePopover = typeof tip.showPopover === "function";
+    if (nativePopover) {
+      tip.setAttribute("popover", "manual");
+      tip.showPopover();
+    }
+
+    function position() {
+      const anchor = trigger.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const x = viewport?.offsetLeft ?? 0;
+      const y = viewport?.offsetTop ?? 0;
+      const right = x + (viewport?.width ?? window.innerWidth);
+      const bottom = y + (viewport?.height ?? window.innerHeight);
+      const gap = 8;
+      tip!.style.maxWidth = `${Math.max(1, Math.min(256, right - x - gap * 2))}px`;
+      const { width, height } = tip!.getBoundingClientRect();
+      const above = anchor.top - gap - height;
+      const below = anchor.bottom + gap;
+      const top =
+        preferredSide === "bottom"
+          ? below + height <= bottom - gap || above < y + gap
+            ? below
+            : above
+          : above >= y + gap || below + height > bottom - gap
+            ? above
+            : below;
+      const left = anchor.left + (anchor.width - width) / 2;
+      tip!.style.left = `${Math.max(x + gap, Math.min(right - gap - width, left))}px`;
+      tip!.style.top = `${Math.max(y + gap, Math.min(bottom - gap - height, top))}px`;
+    }
+
+    position();
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        open = false;
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener("keydown", cancel, true);
+    window.addEventListener("scroll", position, true);
+    window.addEventListener("resize", position);
+    window.visualViewport?.addEventListener("resize", position);
+    window.visualViewport?.addEventListener("scroll", position);
+    return () => {
+      if (nativePopover) {
+        tip.hidePopover();
+        tip.removeAttribute("popover");
+      }
+      document.removeEventListener("keydown", cancel, true);
+      window.removeEventListener("scroll", position, true);
+      window.removeEventListener("resize", position);
+      window.visualViewport?.removeEventListener("resize", position);
+      window.visualViewport?.removeEventListener("scroll", position);
+    };
+  });
 
   function readHoverCapability() {
     if (typeof window.matchMedia !== "function") return true;
@@ -84,12 +146,12 @@
     <Info size={14} strokeWidth={2.25} class="pointer-events-none" aria-hidden="true" />
   </button>
   <span
+    bind:this={tipEl}
     id={tipId}
     role="tooltip"
     class={cn(
-      "pointer-events-none absolute left-1/2 z-20 w-max max-w-[16rem] -translate-x-1/2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left text-xs font-normal text-text-bright shadow-elevated transition",
-      placement === "bottom" ? "top-full mt-2" : "bottom-full mb-2",
-      open ? "visible opacity-100" : "invisible opacity-0",
+      "pointer-events-none fixed inset-auto z-20 m-0 w-max max-w-[min(16rem,calc(100vw-1rem))] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left text-xs font-normal text-text-bright shadow-elevated",
+      open ? "ui-reveal visible opacity-100" : "sr-only invisible opacity-0",
     )}
   >
     {text}
