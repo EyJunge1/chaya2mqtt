@@ -128,7 +128,7 @@
   function navClass(active: boolean, iconOnly: boolean): string {
     return cn(
       "relative z-10 flex items-center rounded-[0.5rem] text-sm font-medium transition-colors focus-ring",
-      iconOnly ? "justify-center py-2.5" : "px-2.5 py-2",
+      iconOnly ? "size-10 justify-center" : "px-2.5 py-2",
       active ? ACTIVE_ACCENT : "text-text hover:text-text-bright",
     );
   }
@@ -410,21 +410,21 @@
     class={navClass(active, iconOnly)}
     onclick={onSelect}
   >
+    <span class="relative inline-flex shrink-0">
+      <Icon size={16} aria-hidden="true" />
+      {#if showDot && iconOnly}
+        <span class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning" aria-hidden="true"
+        ></span>
+      {/if}
+    </span>
     <span
-      class="sidebar-label me-3 flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
+      class="sidebar-label ms-3 flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
       class:label-hidden={iconOnly}
       aria-hidden={iconOnly}
     >
       <span class="truncate">{label}</span>
       {#if showDot}
         <span class="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
-      {/if}
-    </span>
-    <span class="relative inline-flex shrink-0">
-      <Icon size={16} aria-hidden="true" />
-      {#if showDot && iconOnly}
-        <span class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning" aria-hidden="true"
-        ></span>
       {/if}
     </span>
   </Link>
@@ -450,7 +450,6 @@
   .sidebar-scroll {
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
-    scrollbar-gutter: stable;
   }
 
   .sidebar-scroll:hover,

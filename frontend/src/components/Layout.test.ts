@@ -107,9 +107,11 @@ describe("Layout", () => {
     expect(sidebar).toHaveClass("w-16");
     const mqtt = within(sidebar).getByRole("link", { name: "MQTT" });
     expect(mqtt).toHaveAttribute("href", "/mqtt");
+    expect(mqtt).toHaveClass("size-10", "justify-center");
     expect(mqtt.querySelector(".sidebar-label")).toHaveClass("label-hidden");
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(mqtt.firstElementChild?.querySelector("svg")).toBeInTheDocument();
     expect(mqtt.querySelector(".sidebar-label")).not.toHaveClass("label-hidden");
   });
 });
