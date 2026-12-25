@@ -137,18 +137,16 @@
     ]}
   >
     <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-      <a href="./" class="focus-ring flex items-center gap-3 rounded-lg" aria-label="Chaya2MQTT">
+      <a href="./" class="focus-ring flex items-center gap-4 rounded-lg" aria-label="Chaya2MQTT">
         <span
           class="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent md:size-8 md:rounded-lg"
           aria-hidden="true"
         >
           <Heart size={16} class="md:size-4.5" fill="currentColor" />
         </span>
-        <span>
-          <span class="block text-base font-bold leading-none text-text-bright">Chaya2MQTT</span>
-          <span
-            class="mt-1 block text-[0.68rem] font-semibold tracking-widest text-muted uppercase"
-          >
+        <span class="flex flex-col gap-1 font-semibold">
+          <span class="text-[0.9375rem] leading-4 text-text-bright"> Chaya2MQTT </span>
+          <span class="text-[0.68rem] leading-3 tracking-widest text-muted uppercase">
             Web Flasher
           </span>
         </span>
