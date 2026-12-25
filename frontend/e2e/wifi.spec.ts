@@ -57,13 +57,21 @@ test("wifi scan selection does not carry a password over to a different network"
 }) => {
   await resetMock(request, "ap-setup");
   await page.goto("/");
-  await page.getByRole("button", { name: /MockNet.*dBm/ }).click();
+  const first = page.getByRole("button", { name: /MockNet.*dBm/ });
+  const second = page.getByRole("button", { name: /IoT-Lab.*dBm/ });
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
   const password = page.locator('input[type="password"]');
   await password.fill("first-network-password");
-  await page.getByRole("button", { name: /MockNet.*dBm/ }).click();
+  await first.click();
   await expect(password).toHaveValue("first-network-password");
-  await page.getByRole("button", { name: /IoT-Lab.*dBm/ }).click();
+  await second.click();
   await expect(password).toHaveValue("");
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("wifi-ssid").fill("OtherNetwork");
+  await expect(second).toHaveAttribute("aria-pressed", "false");
 });
 
 test("wifi config arriving late hydrates untouched settings without replacing the edited SSID", async ({

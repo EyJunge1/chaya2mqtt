@@ -323,15 +323,19 @@
       {:else}
         <div class="ui-reveal space-y-2">
           {#each aps as ap, index (`${ap.ssid}-${ap.rssi}-${index}`)}
+            {@const selected = ssid !== "" && ssid === ap.ssid}
             <button
               type="button"
+              aria-pressed={selected}
               onclick={() => {
                 if (ssid !== ap.ssid || ap.open) password = "";
                 ssid = ap.ssid;
                 pickedOpen = ap.open;
                 ssidDirty = true;
               }}
-              class="outline-control flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left"
+              class="flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left {selected
+                ? 'rounded-lg border border-accent bg-accent/15 shadow-xs transition control-focus'
+                : 'outline-control'}"
             >
               <span
                 class="inline-flex min-w-0 items-center gap-2 text-sm text-text-bright [&>svg]:shrink-0"

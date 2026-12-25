@@ -79,7 +79,7 @@
       type="button"
       onclick={onCycleLanguage}
       disabled={settingsUiBusy.value}
-      class="inline-flex h-9 w-17 shrink-0 items-center justify-center gap-1.5 outline-control disabled:opacity-50"
+      class="header-icon h-9 w-17 gap-1.5"
       aria-label={i18n.t("nav.language")}
       title={`${i18n.t("nav.language")}: ${langLabel}`}
     >
