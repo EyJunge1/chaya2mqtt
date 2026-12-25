@@ -29,6 +29,7 @@ void Jd79660Hw::setBusyCallback(BusyCallback cb, const void *param) {
 }
 
 void Jd79660Hw::reset(uint16_t resetDurationMs) {
+    busyTimedOut_ = false;
     if (rst_ < 0) {
         return;
     }
@@ -42,7 +43,7 @@ void Jd79660Hw::reset(uint16_t resetDurationMs) {
 }
 
 void Jd79660Hw::waitWhileBusy(uint32_t timeoutUs) {
-    if (busy_ < 0) {
+    if (busy_ < 0 || busyTimedOut_) {
         return;
     }
     delay(1);
@@ -55,6 +56,7 @@ void Jd79660Hw::waitWhileBusy(uint32_t timeoutUs) {
             delay(1);
         }
         if ((micros() - start) > timeoutUs) {
+            busyTimedOut_ = digitalRead(busy_) == LOW;
             break;
         }
         yield();
@@ -62,6 +64,9 @@ void Jd79660Hw::waitWhileBusy(uint32_t timeoutUs) {
 }
 
 void Jd79660Hw::writeCommand(uint8_t cmd) {
+    if (busyTimedOut_) {
+        return;
+    }
     spi_->beginTransaction(spiSettings_);
     if (dc_ >= 0) {
         digitalWrite(dc_, LOW);
@@ -80,6 +85,9 @@ void Jd79660Hw::writeCommand(uint8_t cmd) {
 }
 
 void Jd79660Hw::writeData(uint8_t data) {
+    if (busyTimedOut_) {
+        return;
+    }
     spi_->beginTransaction(spiSettings_);
     if (cs_ >= 0) {
         digitalWrite(cs_, LOW);
@@ -92,7 +100,7 @@ void Jd79660Hw::writeData(uint8_t data) {
 }
 
 void Jd79660Hw::writeData(const uint8_t *data, uint32_t n) {
-    if (data == nullptr || n == 0) {
+    if (busyTimedOut_ || data == nullptr || n == 0) {
         return;
     }
     spi_->beginTransaction(spiSettings_);
@@ -107,7 +115,7 @@ void Jd79660Hw::writeData(const uint8_t *data, uint32_t n) {
 }
 
 void Jd79660Hw::writeDataRepeat(uint8_t value, uint32_t n) {
-    if (n == 0) {
+    if (busyTimedOut_ || n == 0) {
         return;
     }
     uint8_t chunk[64];

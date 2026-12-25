@@ -34,11 +34,12 @@ class DebouncedChayaCounter {
 
     void syncAfterExternalLoad(unsigned long ms);
     void resetCommittedAndTimestamps(unsigned long ms);
-    bool save();
+
     void maybeSave();
     void flushIfDirty();
 
   private:
+    bool save(int snapshot);
     std::atomic<int> *value_;
     const char *nvsKey_;
     const char *saveFailMsg_;

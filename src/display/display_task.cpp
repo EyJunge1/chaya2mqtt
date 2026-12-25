@@ -176,6 +176,10 @@ bool displayPostHeartBootIfChanged(TickType_t waitTicks) {
 
 static TickType_t displayHeartPendingWaitTicks() {
     constexpr unsigned long kIdlePollMs = 1000UL;
+    // Deferred work cannot be posted during shutdown. Do not spin on an expired timer.
+    if (g_systemShutdownInProgress.load(std::memory_order_acquire) || s_powerOffPending.load(std::memory_order_acquire)) {
+        return pdMS_TO_TICKS(kIdlePollMs);
+    }
     const unsigned long waitMs =
         displayHeartRedrawWaitMs(millis(), s_lastHeartRedrawEnqueueMs.load(std::memory_order_relaxed), kHeartRedrawMinIntervalMs,
                                  s_heartDrawPending.load(std::memory_order_acquire));
@@ -250,6 +254,10 @@ static bool runEpdRefresh(DisplayView logView, const char *label, DrawFn &&draw,
     }
     ledRefreshPulseEnd();
     wlanEndLowInterferenceForEpd();
+    if (displayPanel().panel().hw().busyTimedOut()) {
+        ESP_LOGE(TAG, "EPD BUSY timeout; leaving view unknown");
+        return false;
+    }
     (void)configSetDisplayView(drawnView);
     const unsigned long refreshMs = millis() - refreshStartMs;
     ESP_LOGI(TAG, "EPD refresh done view=%d ms=%lu (%s)", static_cast<int>(drawnView), refreshMs, label);
@@ -296,10 +304,11 @@ static void displayTaskFn(void *) {
                 break;
             }
             HeartCounterDrawSnapshot drawn{};
+            const bool dark = configGetEinkDark();
             if (!runEpdRefresh(
                     targetView, "heart",
                     [&]() {
-                        drawn = drawHeartWithNumber(icon);
+                        drawn = drawHeartWithNumber(icon, dark);
                         return targetView;
                     },
                     true, true)) {
@@ -316,7 +325,7 @@ static void displayTaskFn(void *) {
             s_lastDrawnHeartIcon.store(std::to_underlying(icon), std::memory_order_release);
             const uint8_t paintedBatteryIcon = drawn.batteryIcon;
             s_lastDrawnBatteryIcon.store(paintedBatteryIcon, std::memory_order_release);
-            const uint8_t paintedEinkDark = configGetEinkDark() ? 1U : 0U;
+            const uint8_t paintedEinkDark = dark ? 1U : 0U;
             s_lastDrawnEinkDark.store(paintedEinkDark, std::memory_order_release);
             s_heartDrawQueued.store(false, std::memory_order_release);
             const bool hadPending = s_heartDrawPending.exchange(false, std::memory_order_acq_rel);

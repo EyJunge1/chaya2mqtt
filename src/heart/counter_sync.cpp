@@ -1,6 +1,7 @@
 #include "counter.hpp"
 #include "counter_internal.hpp"
 
+#include "async/sse_dirty.hpp"
 #include "config/app_config.hpp"
 #include "config/nvs_utils.hpp"
 #include "constants.hpp"
@@ -52,6 +53,7 @@ bool persistCounterBaselineState() {
 
 static bool persistBaselineStateOrRollback(int oldCntBase, int oldSntBase, uint32_t oldRstDay) {
     if (persistCounterBaselineState()) {
+        sseMarkDirty(kSseChaya);
         return true;
     }
     portENTER_CRITICAL(&s_heartDisplayMux);

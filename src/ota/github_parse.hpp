@@ -69,8 +69,9 @@ template <typename TInput>
     if (!v.is<const char *>()) {
         return std::unexpected(OtaJsonError::Invalid);
     }
-    const char *s = v.as<const char *>();
-    if (s == nullptr || s[0] == '\0' || strlen(s) >= outLen) {
+    const auto value = v.as<JsonString>();
+    const char *s = value.c_str();
+    if (s == nullptr || value.size() == 0U || value.size() >= outLen || strlen(s) != value.size()) {
         return std::unexpected(OtaJsonError::Invalid);
     }
     strlcpy(out, s, outLen);
@@ -136,8 +137,7 @@ inline auto otaJsonArrayHasAssetName(JsonArrayConst assets, const char *assetNam
         return false;
     }
     for (JsonObjectConst asset : assets) {
-        const char *name = asset["name"];
-        if (name != nullptr && strcmp(name, assetName) == 0) {
+        if (asset["name"].as<JsonString>() == JsonString(assetName)) {
             return true;
         }
     }
@@ -180,13 +180,10 @@ inline auto otaReleaseHasRequiredAssets(JsonVariantConst root) -> bool {
     bool hasBin = false;
     bool hasSha = false;
     for (JsonObjectConst asset : root["assets"].as<JsonArrayConst>()) {
-        const char *name = asset["name"];
-        if (name == nullptr) {
-            continue;
-        }
-        if (!hasBin && strcmp(name, "firmware.bin") == 0) {
+        const auto name = asset["name"].as<JsonString>();
+        if (!hasBin && name == JsonString("firmware.bin")) {
             hasBin = true;
-        } else if (!hasSha && strcmp(name, "firmware.sha512") == 0) {
+        } else if (!hasSha && name == JsonString("firmware.sha512")) {
             hasSha = true;
         }
         if (hasBin && hasSha) {
@@ -222,10 +219,11 @@ inline auto otaSelectReleaseFromListJson(JsonVariantConst root, bool preferPrere
         if (!rel["tag_name"].is<const char *>() || !rel["draft"].is<bool>() || !rel["prerelease"].is<bool>()) {
             continue;
         }
-        const char *tag = rel["tag_name"].as<const char *>();
+        char tag[64]{};
         const bool draft = rel["draft"].as<bool>();
         const bool pre = rel["prerelease"].as<bool>();
-        if (tag == nullptr || draft || !otaReleaseTagIsAllowed(tag)) {
+        if (draft || !otaCopyJsonString(rel["tag_name"], tag, sizeof(tag)) || !otaReleaseTagIsAllowed(tag) ||
+            otaVersionIsRc(tag) != pre) {
             continue;
         }
         if (requireAssets && !otaReleaseHasRequiredAssets(rel)) {
@@ -239,7 +237,7 @@ inline auto otaSelectReleaseFromListJson(JsonVariantConst root, bool preferPrere
 
     const bool usePrerelease = preferPrerelease && bestPrerelease[0] != '\0';
     const char *selected = usePrerelease ? bestPrerelease : bestStable;
-    if (selected[0] == '\0') {
+    if (selected[0] == '\0' || strlen(selected) >= tagLen) {
         return false;
     }
     strlcpy(tagOut, selected, tagLen);

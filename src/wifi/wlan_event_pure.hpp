@@ -9,11 +9,13 @@
 inline auto wlanNetCmdShouldEnqueue(bool previousPending) -> bool { return !previousPending; }
 
 /**
- * Wrap-safe "nowMs is still before nextAllowedMs" (same signed check as STA reconnect).
+ * Wrap-safe deadline within the caller's maximum cooldown.
  * nextAllowedMs == 0 means no deadline (due now).
  */
-inline auto wlanMsBeforeDeadline(unsigned long nowMs, unsigned long nextAllowedMs) -> bool {
-    return nextAllowedMs != 0UL && static_cast<std::int32_t>(nowMs - nextAllowedMs) < 0;
+inline auto wlanMsBeforeDeadline(unsigned long nowMs, unsigned long nextAllowedMs, uint32_t maxDelayMs = INT32_MAX) -> bool {
+    // An expired deadline left idle for more than half a millis cycle can look future-dated.
+    const auto remaining = static_cast<uint32_t>(nextAllowedMs - nowMs);
+    return nextAllowedMs != 0UL && remaining != 0U && remaining <= maxDelayMs;
 }
 
 /** Kick stays queued while a connection test or OTA owns the radio (BUG-NET-04). */

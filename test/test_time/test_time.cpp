@@ -28,6 +28,8 @@ void test_deadline_wraparound() {
 void test_counter_delta_and_cap() {
     TEST_ASSERT_EQUAL_INT(0, heartCounterDeltaPure(5, 10));
     TEST_ASSERT_EQUAL_INT(7, heartCounterDeltaPure(17, 10));
+    TEST_ASSERT_EQUAL_INT(INT_MAX, heartCounterDeltaPure(INT_MAX, INT_MIN));
+    TEST_ASSERT_EQUAL_INT(0, heartCounterDeltaPure(INT_MIN, INT_MAX));
     TEST_ASSERT_EQUAL_INT(999, heartCounterShownDeltaPure(1009, 10));
     TEST_ASSERT_TRUE(heartCounterShouldShowPlusPure(1010, 10));
     TEST_ASSERT_FALSE(heartCounterShouldShowPlusPure(1009, 10));
@@ -35,6 +37,13 @@ void test_counter_delta_and_cap() {
     TEST_ASSERT_EQUAL_INT(1, heartSentCounterNextPure(0));
     TEST_ASSERT_TRUE(heartSentRemoteShouldApply(5, 4));
     TEST_ASSERT_FALSE(heartSentRemoteShouldApply(4, 4));
+}
+
+void test_late_puback_preserves_newer_sibling_counter() {
+    int current = 42;
+    TEST_ASSERT_TRUE(heartSentApplyIfAllowed(&current, 40, false, false));
+    TEST_ASSERT_EQUAL_INT(42, current);
+    TEST_ASSERT_EQUAL_INT(43, heartSentCounterNextPure(current));
 }
 
 void test_heart_apply_allowed() {
@@ -61,5 +70,6 @@ int main(int, char **) {
     RUN_TEST(test_deadline_wraparound);
     RUN_TEST(test_counter_delta_and_cap);
     RUN_TEST(test_heart_apply_allowed);
+    RUN_TEST(test_late_puback_preserves_newer_sibling_counter);
     return UNITY_END();
 }

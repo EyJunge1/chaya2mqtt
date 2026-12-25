@@ -43,12 +43,14 @@ void fillDeviceJson(JsonObject obj) {
         obj["apSsid"] = apSsid;
         obj["apIp"] = apIp;
     }
-    fillDeviceBatteryJson(obj, batteryMilliVolts(), batteryPercent());
+    const auto reading = batteryReading();
+    fillDeviceBatteryJson(obj, reading.mv, reading.pct);
 }
 
 void fillDeviceBatteryJson(JsonObject obj, int mv, int pct) {
     obj["batteryMv"] = mv;
-    obj["batteryPct"] = pct;
+    // Preserve the 0–100 API range; zero millivolts signals an unavailable reading.
+    obj["batteryPct"] = pct < 0 ? 0 : pct;
 }
 
 void fillWifiStatusJson(JsonObject obj, bool connected, const char *ssid, const char *ip, const char *gateway,

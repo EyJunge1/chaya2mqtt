@@ -35,3 +35,8 @@ inline auto sseTickMaskForApMode(uint32_t workBits, bool apMode) -> uint32_t {
 
 /** Force a full snapshot from bits before the AP mask (BUG-WEB-51). */
 inline auto sseTickForceSnapshot(uint32_t selectBits) -> bool { return (selectBits & kSseAll) == kSseAll; }
+
+/** A missed enqueue must bypass the shared last-sent cache, even for an unchanged payload. */
+inline auto sseTickForcedBits(uint32_t selected, uint32_t workBits, uint32_t retryBits) -> uint32_t {
+    return sseTickForceSnapshot(selected) ? workBits : (retryBits & workBits);
+}

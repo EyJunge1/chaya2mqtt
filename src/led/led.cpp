@@ -7,10 +7,11 @@
 #include "button/button.hpp"
 #include "config/app_config.hpp"
 #include "mqtt/mqtt.hpp"
-#include "util/time_helpers.hpp"
 
 #include <Arduino.h>
 #include <cstdint>
+#include <mutex>
+#include <utility>
 
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
@@ -24,45 +25,38 @@ std::atomic<LedTxPhase> ledTxPhase{LedTxPhase::Idle};
 unsigned long ledPhaseStartMs = 0;
 unsigned long ledPhaseDurationMs = 0;
 
-static std::atomic<bool> s_refreshWanted{false};
-static std::atomic<bool> s_refreshHold{false};
-static std::atomic<bool> s_refreshHasDeadline{false};
-static std::atomic<uint32_t> s_refreshDeadlineStartMs{0};
-static std::atomic<uint32_t> s_refreshDeadlineDurMs{0};
+static std::mutex s_refreshMutex;
+static LedRefreshState s_refresh{};
 
-static std::atomic<bool> s_patternWanted{false};
+static bool refreshWanted() {
+    const std::lock_guard lock(s_refreshMutex);
+    return s_refresh.wanted;
+}
+
+static constexpr uint8_t kNoPreset = 0xff;
+static std::atomic<uint8_t> s_pendingPreset{kNoPreset};
 static std::atomic<bool> s_sendWanted{false};
 static std::atomic<bool> s_applyEnabledWanted{false};
-static std::atomic<uint8_t> s_patternCount{0};
-static std::atomic<uint16_t> s_patternOnMs{0};
-static std::atomic<uint16_t> s_patternOffMs{0};
 static LedPatternRuntime s_patternRt{};
 
 static bool ledIsRefreshPhase(LedTxPhase p) { return p == LedTxPhase::RefreshOn || p == LedTxPhase::RefreshOff; }
 
 static bool ledIsPatternPhase(LedTxPhase p) { return p == LedTxPhase::PatternOn || p == LedTxPhase::PatternOff; }
 
+static LedBlinkPattern ledPresetToPattern(LedPreset preset);
+
 static bool startPatternFromQueue() {
-    if (!s_patternWanted.load(std::memory_order_acquire)) {
+    if (!ledTxPhaseAllowsSendStart(ledTxPhase.load(std::memory_order_relaxed))) {
         return false;
     }
-    LedTxPhase expected = ledTxPhase.load(std::memory_order_relaxed);
-    if (!ledTxPhaseAllowsSendStart(expected)) {
+    const auto preset = s_pendingPreset.exchange(kNoPreset);
+    if (preset == kNoPreset) {
         return false;
     }
-    s_patternWanted.store(false, std::memory_order_release);
-    uint8_t count = s_patternCount.load(std::memory_order_relaxed);
-    uint16_t onMs = s_patternOnMs.load(std::memory_order_relaxed);
-    uint16_t offMs = s_patternOffMs.load(std::memory_order_relaxed);
-    if (!ledPatternBegin(s_patternRt, count, onMs, offMs)) {
-        s_patternWanted.store(true, std::memory_order_release);
-        return false;
-    }
-    if (!ledTxPhase.compare_exchange_strong(expected, LedTxPhase::PatternOn, std::memory_order_acq_rel,
-                                            std::memory_order_relaxed)) {
-        s_patternWanted.store(true, std::memory_order_release);
-        return false;
-    }
+    // Only the button task changes phase. Producers replace a complete preset, never individual timings.
+    const auto pattern = ledPresetToPattern(static_cast<LedPreset>(preset));
+    ledPatternBegin(s_patternRt, pattern.count, pattern.onMs, pattern.offMs);
+    ledTxPhase.store(LedTxPhase::PatternOn, std::memory_order_release);
     ledOutput(HIGH);
     armLedPhase(s_patternRt.onMs);
     return true;
@@ -81,31 +75,34 @@ static void startRefreshIfIdle() {
 }
 
 void ledRefreshPulseBegin() {
-    s_refreshWanted.store(true, std::memory_order_release);
+    {
+        const std::lock_guard lock(s_refreshMutex);
+        s_refresh.begin(false);
+    }
     buttonNotifyTask();
 }
 
 void ledRefreshPulseHold() {
-    s_refreshHold.store(true, std::memory_order_release);
-    s_refreshHasDeadline.store(false, std::memory_order_relaxed);
-    s_refreshWanted.store(true, std::memory_order_release);
+    {
+        const std::lock_guard lock(s_refreshMutex);
+        s_refresh.begin(true);
+    }
     buttonNotifyTask();
 }
 
 void ledRefreshPulseEnd() {
-    s_refreshHold.store(false, std::memory_order_release);
-    s_refreshWanted.store(false, std::memory_order_release);
-    s_refreshHasDeadline.store(false, std::memory_order_relaxed);
+    {
+        const std::lock_guard lock(s_refreshMutex);
+        s_refresh = {};
+    }
     buttonNotifyTask();
 }
 
 void ledRefreshPulseEndAfter(unsigned long durationMs) {
-    if (!ledRefreshEndAfterApplies(s_refreshHold.load(std::memory_order_acquire))) {
-        return;
+    {
+        const std::lock_guard lock(s_refreshMutex);
+        s_refresh.endAfter(millis(), durationMs);
     }
-    s_refreshDeadlineStartMs.store(static_cast<uint32_t>(millis()), std::memory_order_relaxed);
-    s_refreshDeadlineDurMs.store(static_cast<uint32_t>(durationMs), std::memory_order_relaxed);
-    s_refreshHasDeadline.store(true, std::memory_order_release);
     buttonNotifyTask();
 }
 
@@ -164,16 +161,10 @@ static LedBlinkPattern ledPresetToPattern(LedPreset preset) {
     return {kLedPresetBootCount, kLedPresetBootOnMs, kLedPresetBootOffMs};
 }
 
-static void ledPlayPattern(LedBlinkPattern pattern) {
-    ledPatternNormalize(pattern.count, pattern.onMs, pattern.offMs);
-    s_patternCount.store(pattern.count, std::memory_order_relaxed);
-    s_patternOnMs.store(pattern.onMs, std::memory_order_relaxed);
-    s_patternOffMs.store(pattern.offMs, std::memory_order_relaxed);
-    s_patternWanted.store(true, std::memory_order_release);
+void ledPlayPreset(LedPreset preset) {
+    s_pendingPreset.store(std::to_underlying(preset));
     buttonNotifyTask();
 }
-
-void ledPlayPreset(LedPreset preset) { ledPlayPattern(ledPresetToPattern(preset)); }
 
 static void ledPlayPatternBlocking(LedBlinkPattern pattern) {
     if (!configGetLedEnabled()) {
@@ -221,7 +212,7 @@ bool startMqttSendLedSequence() {
         if (ledTxPhase.compare_exchange_strong(expected, LedTxPhase::PreOn1, std::memory_order_acq_rel,
                                                std::memory_order_relaxed)) {
             ESP_LOGI(TAG, "Chaya send: MQTT TX LED sequence");
-            s_patternWanted.store(false, std::memory_order_release);
+            s_pendingPreset.store(kNoPreset);
             ledOutput(HIGH);
             armLedPhase(kLedSequenceStepMs);
             return true;
@@ -265,7 +256,7 @@ static void finishToIdleOrBackground() {
     if (!ledTxPhaseCanFinishToBackground(expected)) {
         return;
     }
-    if (s_refreshWanted.load(std::memory_order_acquire)) {
+    if (refreshWanted()) {
         if (ledTxPhase.compare_exchange_strong(expected, LedTxPhase::RefreshOn, std::memory_order_acq_rel,
                                                std::memory_order_relaxed)) {
             ledOutput(HIGH);
@@ -273,7 +264,9 @@ static void finishToIdleOrBackground() {
         }
         return;
     }
-    (void)ledTxPhase.compare_exchange_strong(expected, LedTxPhase::Idle, std::memory_order_acq_rel, std::memory_order_relaxed);
+    if (ledTxPhaseCas(expected, LedTxPhase::Idle)) {
+        ledOutput(LOW); // A zero-off preset finishes directly from PatternOn.
+    }
 }
 
 void advanceLedSequence() {
@@ -284,15 +277,13 @@ void advanceLedSequence() {
             ledOutputForced(LOW);
         } else {
             // Idle is dark — short blink confirms the LED is enabled again.
-            ledPlayPattern(ledPresetToPattern(LedPreset::MqttUp));
+            ledPlayPreset(LedPreset::MqttUp);
         }
     }
 
-    if (s_refreshHasDeadline.load(std::memory_order_acquire) &&
-        deadlineReached(s_refreshDeadlineStartMs.load(std::memory_order_relaxed),
-                        s_refreshDeadlineDurMs.load(std::memory_order_relaxed), static_cast<uint32_t>(millis()))) {
-        s_refreshWanted.store(false, std::memory_order_release);
-        s_refreshHasDeadline.store(false, std::memory_order_relaxed);
+    {
+        const std::lock_guard lock(s_refreshMutex);
+        s_refresh.expire(millis());
     }
 
     // TX preempts pattern and refresh; armLedPhase/ledOutput stay on this task.
@@ -302,12 +293,12 @@ void advanceLedSequence() {
 
     const LedTxPhase phaseNow = ledTxPhase.load(std::memory_order_relaxed);
 
-    if (ledIsPatternPhase(phaseNow) && s_patternWanted.load(std::memory_order_acquire)) {
+    if (ledIsPatternPhase(phaseNow) && s_pendingPreset.load() != kNoPreset) {
         (void)startPatternFromQueue();
         return;
     }
 
-    if (ledIsRefreshPhase(phaseNow) && s_patternWanted.load(std::memory_order_acquire)) {
+    if (ledIsRefreshPhase(phaseNow) && s_pendingPreset.load() != kNoPreset) {
         (void)startPatternFromQueue();
         return;
     }
@@ -316,7 +307,7 @@ void advanceLedSequence() {
         if (startPatternFromQueue()) {
             return;
         }
-        if (s_refreshWanted.load(std::memory_order_acquire)) {
+        if (refreshWanted()) {
             startRefreshIfIdle();
         }
         return;
@@ -386,11 +377,11 @@ void advanceLedSequence() {
         break;
 
     case LedTxPhase::RefreshOn:
-        if (s_patternWanted.load(std::memory_order_acquire)) {
+        if (s_pendingPreset.load() != kNoPreset) {
             (void)startPatternFromQueue();
             break;
         }
-        if (!s_refreshWanted.load(std::memory_order_acquire)) {
+        if (!refreshWanted()) {
             if (ledTxPhaseCas(LedTxPhase::RefreshOn, LedTxPhase::Idle)) {
                 ledOutput(LOW);
             }
@@ -403,11 +394,11 @@ void advanceLedSequence() {
         break;
 
     case LedTxPhase::RefreshOff:
-        if (s_patternWanted.load(std::memory_order_acquire)) {
+        if (s_pendingPreset.load() != kNoPreset) {
             (void)startPatternFromQueue();
             break;
         }
-        if (!s_refreshWanted.load(std::memory_order_acquire)) {
+        if (!refreshWanted()) {
             if (ledTxPhaseCas(LedTxPhase::RefreshOff, LedTxPhase::Idle)) {
                 ledOutput(LOW);
             }

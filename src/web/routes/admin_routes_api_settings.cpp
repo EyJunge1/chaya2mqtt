@@ -120,8 +120,8 @@ void handleApiSettingsPost(AsyncWebServerRequest *req, JsonVariant &json) {
         sendErr(req, 503, "shutdown");
         return;
     }
-    if (batteryCriticalLow(batteryPercent())) {
-        sendErr(req, 503, "battery_low");
+    if (const int pct = batteryPercent(); batteryCriticalLow(pct)) {
+        sendErr(req, 503, pct < 0 ? "battery_unavailable" : "battery_low");
         return;
     }
     // RC-FE-01: overlay on pending while apply is in flight; live only when !applyPending.
@@ -267,8 +267,8 @@ void handleApiSettingsPost(AsyncWebServerRequest *req, JsonVariant &json) {
     g_webAdminPendingRxHz = rxHz;
     g_webAdminPendingRxMs = rxMs;
     g_webAdminSettingsApplyVersion.fetch_add(1U, std::memory_order_relaxed);
-    portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
     g_webAdminSettingsApplyPending.store(true, std::memory_order_release);
+    portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
     // BUG-WEB-03: leave nvsOk until webAdminLoop records the apply result.
     appTaskNotify();
     sendOk(req, 200, "accepted");

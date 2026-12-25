@@ -241,6 +241,51 @@ void test_wlan_pack_roundtrip() {
     TEST_ASSERT_FALSE(wlanUnpackConfigV2(pk, &out));
 }
 
+void test_wlan_unpack_requires_terminated_credentials() {
+    PackedWifiConfigV2 pk{};
+    pk.magic = kWifiCfgPackedMagic;
+    std::memset(pk.ssid, 's', sizeof(pk.ssid));
+    WlanConfig out{};
+    TEST_ASSERT_FALSE(wlanUnpackConfigV2(pk, &out));
+    pk.ssid[sizeof(pk.ssid) - 1U] = '\0';
+    std::memset(pk.pass, 'p', sizeof(pk.pass));
+    TEST_ASSERT_FALSE(wlanUnpackConfigV2(pk, &out));
+    pk.pass[sizeof(pk.pass) - 1U] = '\0';
+    TEST_ASSERT_TRUE(wlanUnpackConfigV2(pk, &out));
+    TEST_ASSERT_EQUAL_STRING(pk.ssid, out.ssid);
+    TEST_ASSERT_EQUAL_STRING(pk.pass, out.pass);
+}
+
+void test_wlan_unpack_corrupt_ntp_preserves_static_network() {
+    WlanConfig cfg{};
+    wlanConfigCopyStr(cfg.ssid, sizeof(cfg.ssid), "Home");
+    cfg.mode = WlanIpMode::Static;
+    wlanConfigCopyStr(cfg.ip, sizeof(cfg.ip), "192.168.1.50");
+    wlanConfigCopyStr(cfg.gateway, sizeof(cfg.gateway), "192.168.1.1");
+    wlanConfigCopyStr(cfg.netmask, sizeof(cfg.netmask), "255.255.255.0");
+    wlanConfigCopyStr(cfg.dns1, sizeof(cfg.dns1), "1.1.1.1");
+    PackedWifiConfigV2 pk{};
+    wlanPackConfigV2(cfg, &pk);
+    wlanConfigCopyStr(pk.ntp1, sizeof(pk.ntp1), "bad host");
+    std::memset(pk.ntp2, 'n', sizeof(pk.ntp2));
+    WlanConfig out{};
+    TEST_ASSERT_TRUE(wlanUnpackConfigV2(pk, &out));
+    TEST_ASSERT_NULL(wlanConfigValidate(&out));
+    TEST_ASSERT_TRUE(out.mode == WlanIpMode::Static);
+    TEST_ASSERT_EQUAL_STRING(cfg.dns1, out.dns1);
+    TEST_ASSERT_EQUAL_STRING("", out.ntp1);
+    TEST_ASSERT_EQUAL_STRING("", out.ntp2);
+}
+
+void test_wlan_recovery_unsynced_clock_keeps_reassociating() {
+    WlanRecoveryState st{1UL, 0UL};
+    const auto now = kWlanRecoveryMinUptimeBeforeRestartMs;
+    TEST_ASSERT_TRUE(wlanRecoveryDecide(false, false, false, true, now, now, st, recoveryRestartsUsed(0, 0, 0)) ==
+                     WlanRecoveryAction::ForcedReassoc);
+    TEST_ASSERT_EQUAL_UINT8(2, recoveryRestartsUsed(42, 42, 2));
+    TEST_ASSERT_EQUAL_UINT8(0, recoveryRestartsUsed(43, 42, 2));
+}
+
 void test_wlan_recovery_decide() {
     WlanRecoveryState st{};
     TEST_ASSERT_EQUAL_INT(static_cast<int>(WlanRecoveryAction::None),
@@ -347,7 +392,8 @@ void test_wlan_scan_deadline_wrap() {
     // Cooldown that itself wraps: still pending until nextAllowed.
     const unsigned long nowNearMax = 0xFFFFFFF0UL;
     const unsigned long nextAfterWrap = 0x00000020UL;
-    TEST_ASSERT_TRUE(wlanMsBeforeDeadline(nowNearMax, nextAfterWrap));
+    TEST_ASSERT_TRUE(wlanMsBeforeDeadline(nowNearMax, nextAfterWrap, kWifiScanAfterGotIpCooldownMs));
+    TEST_ASSERT_FALSE(wlanMsBeforeDeadline(0x90000000UL, 45000UL, kWifiScanAfterGotIpCooldownMs));
 }
 
 void test_wlan_unpack_invalid_static_falls_back_dhcp() {
@@ -479,6 +525,9 @@ int main(int, char **) {
     RUN_TEST(test_ipv4_and_netmask_validation);
     RUN_TEST(test_wlan_config_validate);
     RUN_TEST(test_wlan_pack_roundtrip);
+    RUN_TEST(test_wlan_unpack_requires_terminated_credentials);
+    RUN_TEST(test_wlan_unpack_corrupt_ntp_preserves_static_network);
+    RUN_TEST(test_wlan_recovery_unsynced_clock_keeps_reassociating);
     RUN_TEST(test_wlan_recovery_decide);
     RUN_TEST(test_wifi_soft_reconnect_escalation_threshold);
     RUN_TEST(test_wlan_epd_tx_power_from_rssi);

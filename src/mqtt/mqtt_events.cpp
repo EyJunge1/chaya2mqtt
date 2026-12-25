@@ -88,18 +88,10 @@ static void handlePartnerCounterPayload(const char *payload, unsigned int length
     }
 
     const int newCounter = static_cast<int>(parsed);
-    if (newCounter == heartCounter.load(std::memory_order_relaxed)) {
-        return;
+    if (heartCounterStoreFromRemote(newCounter)) {
+        ESP_LOGI(TAG, "Heart counter from MQTT (remote): %d", newCounter);
+        requestHeartContentRedraw();
     }
-    if (!heartApplyAllowed(g_systemShutdownInProgress.load(std::memory_order_acquire),
-                           g_chayaNvsWritesSuspended.load(std::memory_order_acquire))) {
-        ESP_LOGD(TAG, "Heart counter from MQTT ignored (shutdown or factory suspend)");
-        return;
-    }
-
-    ESP_LOGI(TAG, "Heart counter from MQTT (remote): %d", newCounter);
-    heartCounterStoreFromRemote(newCounter);
-    requestHeartContentRedraw();
 }
 
 static void handleOwnCounterPayload(const char *payload, unsigned int length) {
@@ -283,6 +275,8 @@ void mqttEventHandler(void * /*handler_args*/, esp_event_base_t /*base*/, int32_
         mqttFormatDeviceLwtTopic(lwtPublishTopic, sizeof(lwtPublishTopic), deviceId);
 
         portENTER_CRITICAL(&s_mqttBackoffMux);
+        lastMqttAttemptAt = 0;
+        mqttBackoffMs = 0;
         mqttCurrentBackoffMs = kMqttBackoffInitialMs;
         portEXIT_CRITICAL(&s_mqttBackoffMux);
 
@@ -396,9 +390,12 @@ void mqttEventHandler(void * /*handler_args*/, esp_event_base_t /*base*/, int32_
         if (!mqttEventGenerationStillValid(handlerGeneration)) {
             break;
         }
-        mqttAbortPendingPublish(handlerGeneration);
+        // Keep reconnect gated until the disconnect backoff is installed.
+        portENTER_CRITICAL(&s_mqttBackoffMux);
+        s_connectPending.store(true, std::memory_order_release);
         s_connected.store(false, std::memory_order_release);
-        s_connectPending.store(false, std::memory_order_release);
+        portEXIT_CRITICAL(&s_mqttBackoffMux);
+        mqttAbortPendingPublish(handlerGeneration);
         sseMarkDirty(kSseChaya | kSseMqtt);
         mqttResetFragmentState();
         const bool intentional = s_disconnectIntentional.load(std::memory_order_acquire);
@@ -419,6 +416,7 @@ void mqttEventHandler(void * /*handler_args*/, esp_event_base_t /*base*/, int32_
             applyDisconnectFailureBackoff(/*wifiSuspect=*/!wlanStaConnectedOk());
             // Keep the client handle; mqttLoop will reconnect (PERF-02).
         }
+        s_connectPending.store(false, std::memory_order_release);
         break;
     }
 

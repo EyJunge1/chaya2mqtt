@@ -1,5 +1,7 @@
 #pragma once
 
+#include "util/time_helpers.hpp"
+
 #include <cstdint>
 
 /** Runtime for a finite on/off blink pattern (host-testable). */
@@ -67,3 +69,31 @@ inline auto ledPatternAdvance(LedPatternRuntime &rt) -> LedPatternAdvanceResult 
 /** EndAfter arms a deadline only when Display is not holding the pulse (BUG-UI-03).
  *  MQTT Begin does not hold; Display Hold does. */
 inline auto ledRefreshEndAfterApplies(bool hold) -> bool { return !hold; }
+
+struct LedRefreshState {
+    bool wanted = false;
+    bool held = false;
+    bool timed = false;
+    uint32_t startMs = 0;
+    uint32_t durationMs = 0;
+
+    void begin(bool hold) {
+        wanted = true;
+        held = held || hold;
+        timed = false;
+    }
+
+    void endAfter(uint32_t now, uint32_t duration) {
+        if (wanted && ledRefreshEndAfterApplies(held)) {
+            startMs = now;
+            durationMs = duration;
+            timed = true;
+        }
+    }
+
+    void expire(uint32_t now) {
+        if (timed && deadlineReached(startMs, durationMs, now)) {
+            *this = {};
+        }
+    }
+};

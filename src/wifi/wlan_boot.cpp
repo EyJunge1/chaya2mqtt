@@ -181,8 +181,11 @@ static bool wlanFinishSetupSoftAp(const char *apAuth) {
     wlanWifiApiLock();
     formatIpv4ToBuf(WiFi.softAPIP(), apIp, sizeof(apIp));
     g_dnsServer.setErrorReplyCode(DNSReplyCode::NoError);
-    g_dnsServer.start(53, "*", WiFi.softAPIP());
-    wlanNoteCaptiveDnsStarted();
+    if (g_dnsServer.start(53, "*", WiFi.softAPIP())) {
+        wlanNoteCaptiveDnsStarted();
+    } else {
+        ESP_LOGW(TAG, "Captive DNS start failed");
+    }
     wlanWifiApiUnlock();
     MDNS.end();
     if (!MDNS.begin(kDeviceHostname)) {
@@ -261,7 +264,9 @@ void wlanRestoreTxPowerAfterEpd() {
         !wlanWifiApiLockTimed(200U)) {
         return;
     }
-    if (s_epdTxPowerSaved.load(std::memory_order_acquire) && esp_wifi_set_max_tx_power(s_epdSavedTxPowerQdbm) == ESP_OK) {
+    // A second refresh can reuse the saved power while we wait for the mutex.
+    if (!wlanEpdRefreshActive() && s_epdTxPowerSaved.load(std::memory_order_acquire) &&
+        esp_wifi_set_max_tx_power(s_epdSavedTxPowerQdbm) == ESP_OK) {
         ESP_LOGI(TAG, "EPD low-TX end restored_qdbm=%d", static_cast<int>(s_epdSavedTxPowerQdbm));
         s_epdTxPowerSaved.store(false, std::memory_order_release);
     }

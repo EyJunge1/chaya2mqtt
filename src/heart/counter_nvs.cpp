@@ -29,12 +29,11 @@ void DebouncedChayaCounter::resetCommittedAndTimestamps(unsigned long ms) {
     lastSaveMs_ = ms;
 }
 
-bool DebouncedChayaCounter::save() {
+bool DebouncedChayaCounter::save(int snapshot) {
     if (!chayaNvsWritesAllowed()) {
         return false;
     }
-    const int v = value_->load(std::memory_order_relaxed);
-    if (!app_nvs::writeInt(kNvsNsChaya, nvsKey_, v)) {
+    if (!app_nvs::writeInt(kNvsNsChaya, nvsKey_, snapshot)) {
         ESP_LOGE(TAG, "%s", saveFailMsg_);
         return false;
     }
@@ -48,7 +47,7 @@ void DebouncedChayaCounter::maybeSave() {
     }
     const unsigned long now = millis();
     if (now - lastSaveMs_ >= kHeartCounterSaveMinIntervalMs) {
-        if (save()) {
+        if (save(v)) {
             lastCommitted_ = v;
             lastSaveMs_ = now;
         }
@@ -58,7 +57,7 @@ void DebouncedChayaCounter::maybeSave() {
 void DebouncedChayaCounter::flushIfDirty() {
     const int v = value_->load(std::memory_order_relaxed);
     if (v != lastCommitted_) {
-        if (save()) {
+        if (save(v)) {
             lastCommitted_ = v;
             lastSaveMs_ = millis();
         }

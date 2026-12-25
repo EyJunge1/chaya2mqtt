@@ -8,8 +8,6 @@
 #include "tls/tls_bundle_setup.hpp"
 #include "wifi/wlan.hpp"
 
-#include "tls/tls_bundle.hpp"
-
 #include "util/format_buf.hpp"
 
 #include <Arduino.h>
@@ -66,9 +64,7 @@ class GithubApiStream final : public Stream {
                 break;
             }
             const int n = inner_.read(reinterpret_cast<uint8_t *>(buffer + got), length - got);
-            if (n < 0) {
-                break;
-            }
+            // NetworkClientSecure also returns -1 between packets; only disconnect or deadline ends the stream.
             if (n > 0) {
                 got += static_cast<size_t>(n);
                 continue;
@@ -142,7 +138,7 @@ bool httpGetGithubJson(const char *url, JsonDocument &doc, bool list, bool *outH
     ESP_LOGI(TAG, "GitHub API request started");
 
     WiFiClientSecure tls;
-    tls.setCACertBundle(x509_crt_bundle_start, static_cast<size_t>(x509_crt_bundle_end - x509_crt_bundle_start));
+    tls.useBuiltinCACertBundle();
     tls.setTimeout(30000);
 
     HTTPClient https;

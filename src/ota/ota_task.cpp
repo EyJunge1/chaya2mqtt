@@ -7,6 +7,7 @@
 #include "diag/task_watchdog.hpp"
 
 #include <Arduino.h>
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <esp_log.h>
@@ -19,7 +20,7 @@ DEFINE_LOG_TAG("OTATASK");
 
 // Isolated stack for GitHub probe + blocking OTA write.
 
-static TaskHandle_t s_otaTaskHandle = nullptr;
+static std::atomic<TaskHandle_t> s_otaTaskHandle{nullptr};
 
 constexpr uint32_t kOtaIdleWaitMs = 60000U;
 constexpr uint32_t kOtaIdlePollMs = 1000U;
@@ -37,6 +38,8 @@ static void waitForOtaWakeOrTimeout() {
 }
 
 static void otaTaskFn(void *) {
+    // HTTP is already live. Publish before the first queue drain so no wake is lost.
+    s_otaTaskHandle.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
     static uint32_t s_stackLogCounter = 0;
     for (;;) {
         chayaTaskWatchdogUnsubscribe(TAG);
@@ -49,13 +52,13 @@ static void otaTaskFn(void *) {
 }
 
 void otaTaskWake() {
-    if (s_otaTaskHandle != nullptr) {
-        (void)xTaskNotifyGive(s_otaTaskHandle);
+    if (const TaskHandle_t handle = s_otaTaskHandle.load(std::memory_order_acquire)) {
+        (void)xTaskNotifyGive(handle);
     }
 }
 
 void otaTaskStart() {
-    const BaseType_t ok = xTaskCreatePinnedToCore(otaTaskFn, "ota", kOtaTaskStackBytes, nullptr, 4, &s_otaTaskHandle, 1);
+    const BaseType_t ok = xTaskCreatePinnedToCore(otaTaskFn, "ota", kOtaTaskStackBytes, nullptr, 4, nullptr, 1);
     if (ok != pdPASS) {
         ESP_LOGE(TAG, "OTA task create failed");
         abort();

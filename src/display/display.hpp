@@ -14,7 +14,7 @@ void displayInit();
 void displayStartTask();
 
 /** Paint heart, battery, and counters; returns painted counters. */
-auto drawHeartWithNumber(DisplayHeartIcon icon) -> HeartCounterDrawSnapshot;
+auto drawHeartWithNumber(DisplayHeartIcon icon, bool dark) -> HeartCounterDrawSnapshot;
 /** Setup splash: full-screen WIFI QR in SoftAP mode (phone camera join). */
 auto drawSplashScreen() -> DisplayView;
 /** View variant that drawSplashScreen will normally produce for the current network mode. */

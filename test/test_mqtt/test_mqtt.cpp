@@ -254,6 +254,26 @@ void test_publish_ack_begin_blocked_after_confirm() {
     TEST_ASSERT_FALSE(mqttPublishAckCanBegin(state));
 }
 
+void test_mqtt_config_equality_ignores_unused_string_bytes() {
+    MqttConfig edited{};
+    std::strncpy(edited.password, "new", sizeof(edited.password));
+    edited.password[5] = 'r';
+    edited.topicSub[1] = 'x';
+    PackedMqttConfigV2 packed{};
+    mqttPackConfigV2(edited, &packed);
+    MqttConfig loaded{};
+    TEST_ASSERT_TRUE(mqttUnpackConfigV2(packed, &loaded));
+    TEST_ASSERT_TRUE(mqttCfgEquals(&edited, &loaded));
+    loaded.password[0] = 'N';
+    TEST_ASSERT_FALSE(mqttCfgEquals(&edited, &loaded));
+    loaded = edited;
+    loaded.tls = !edited.tls;
+    TEST_ASSERT_FALSE(mqttCfgEquals(&edited, &loaded));
+    loaded = edited;
+    std::strncpy(loaded.topicSub, "other", sizeof(loaded.topicSub));
+    TEST_ASSERT_FALSE(mqttCfgEquals(&edited, &loaded));
+}
+
 void test_mqtt_pack_roundtrip() {
     MqttConfig cfg{};
     std::strncpy(cfg.server, "broker.example.com", sizeof(cfg.server));
@@ -463,6 +483,7 @@ int main(int, char **) {
     RUN_TEST(test_backoff_helpers);
     RUN_TEST(test_publish_ack_state);
     RUN_TEST(test_publish_ack_begin_blocked_after_confirm);
+    RUN_TEST(test_mqtt_config_equality_ignores_unused_string_bytes);
     RUN_TEST(test_mqtt_pack_roundtrip);
     RUN_TEST(test_mqtt_pack_v2_roundtrip);
     RUN_TEST(test_own_topic_tx_apply);

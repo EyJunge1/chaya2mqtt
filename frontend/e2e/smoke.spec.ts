@@ -77,10 +77,13 @@ test("mqtt save and unpair @smoke", async ({ page, request }) => {
 
   await page.getByTestId("mqtt-partner-id").fill("abcdef");
   await page.getByRole("main").getByRole("button", { name: "Save", exact: true }).first().click();
-  await expect(page.getByText(/Saved\. MQTT is reconnecting/i)).toBeVisible();
+  const saved = page.getByText(/Saved\. MQTT is reconnecting/i);
+  await expect(saved).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(saved).toHaveCount(0);
 
   await page.getByRole("main").getByRole("button", { name: "Unpair", exact: true }).click();
-  await expect(page.getByText(/Saved\. MQTT is reconnecting/i)).toBeVisible();
+  await expect(saved).toBeVisible();
   await expect(page.getByTestId("mqtt-partner-id")).toHaveValue("");
 });
 

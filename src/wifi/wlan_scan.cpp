@@ -26,12 +26,15 @@ void wlanRequestWifiScanRefresh() {
     s_wifiScanKick.store(true, std::memory_order_release);
 }
 
+// Protected by the WiFi API mutex. Arduino owns the results until scanComplete().
+static bool s_scanDiscardPending = false;
+
 void wifiScanStopForEpdLocked() {
-    if (!s_wifiScanInProgress.exchange(false, std::memory_order_acq_rel)) {
+    if (s_scanDiscardPending || !s_wifiScanInProgress.load(std::memory_order_acquire)) {
         return;
     }
     (void)esp_wifi_scan_stop();
-    WiFi.scanDelete();
+    s_scanDiscardPending = true;
     // Preserve the user's request; restart after the EPD window closes.
     s_wifiScanKick.store(true, std::memory_order_release);
     ESP_LOGI(TAG, "WLAN scan paused for EPD refresh");
@@ -71,11 +74,20 @@ void wifiScanServiceOnMainTask() {
         wlanWifiApiUnlock();
         return;
     }
+    if (s_scanDiscardPending) {
+        if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) {
+            wlanWifiApiUnlock();
+            return;
+        }
+        WiFi.scanDelete();
+        s_scanDiscardPending = false;
+        s_wifiScanInProgress.store(false, std::memory_order_release);
+    }
     const bool inProgress = s_wifiScanInProgress.load(std::memory_order_acquire);
     if (wifiScanServiceMayStartKick(inProgress) && s_wifiScanKick.exchange(false, std::memory_order_acq_rel)) {
         const unsigned long nowMs = millis();
         const unsigned long nextAllowed = s_wifiScanNextAllowedMs.load(std::memory_order_relaxed);
-        if (wlanMsBeforeDeadline(nowMs, nextAllowed)) {
+        if (wlanMsBeforeDeadline(nowMs, nextAllowed, std::max(kWifiScanAfterGotIpCooldownMs, kWifiScanFailBackoffMs))) {
             s_wifiScanKick.store(true, std::memory_order_release);
             wlanWifiApiUnlock();
             return;
@@ -105,7 +117,7 @@ void wifiScanServiceOnMainTask() {
         wlanWifiApiUnlock();
         return;
     }
-    if (n == WIFI_SCAN_FAILED) {
+    if (n < 0) {
         ESP_LOGW(TAG, "WLAN scan failed");
         WiFi.scanDelete();
         s_wifiScanInProgress.store(false, std::memory_order_release);
@@ -115,42 +127,19 @@ void wifiScanServiceOnMainTask() {
         wlanWifiApiUnlock();
         return;
     }
-    if (n < 0) {
-        s_wifiScanInProgress.store(false, std::memory_order_release);
-        s_wifiScanHasValidCache.store(false, std::memory_order_release);
-        s_wifiScanFailed.store(true, std::memory_order_release);
-        wlanWifiApiUnlock();
-        return;
-    }
 
     const size_t usable = std::min(static_cast<size_t>(n), kWlanWifiScanCacheMaxRows);
-    size_t rowCount = usable;
-    uint16_t apCount = static_cast<uint16_t>(usable);
-    // BSS: ~3–4 KB; must not live on the Network-Task stack (STAB-01).
-    static wifi_ap_record_t s_scanRecords[kWlanWifiScanCacheMaxRows]{};
-    wifi_ap_record_t *const records = s_scanRecords;
-    const esp_err_t recErr = esp_wifi_scan_get_ap_records(&apCount, records);
-    if (recErr == ESP_OK && apCount > 0U) {
-        rowCount = std::min(static_cast<size_t>(apCount), usable);
-        for (auto &&[i, rec] : std::views::enumerate(std::span{records, rowCount})) {
-            s_wifiScanRowWork[i].rssi = rec.rssi;
-            s_wifiScanRowWork[i].open = (rec.authmode == WIFI_AUTH_OPEN);
-            strlcpy(s_wifiScanRowWork[i].ssid, reinterpret_cast<const char *>(rec.ssid), sizeof(s_wifiScanRowWork[i].ssid));
+    // Arduino's scan-done callback already consumed the IDF records.
+    size_t rowCount = 0;
+    for (size_t i = 0; i < usable; ++i) {
+        const auto *rec = static_cast<const wifi_ap_record_t *>(WiFi.getScanInfoByIndex(static_cast<int>(i)));
+        if (rec == nullptr) {
+            continue;
         }
-    } else {
-        // Index required: Arduino API takes the scan slot by position.
-        for (size_t i = 0; i < usable; ++i) {
-            const auto *rec = static_cast<const wifi_ap_record_t *>(WiFi.getScanInfoByIndex(static_cast<int>(i)));
-            if (rec == nullptr) {
-                s_wifiScanRowWork[i].rssi = 0;
-                s_wifiScanRowWork[i].open = false;
-                s_wifiScanRowWork[i].ssid[0] = '\0';
-                continue;
-            }
-            s_wifiScanRowWork[i].rssi = rec->rssi;
-            s_wifiScanRowWork[i].open = (rec->authmode == WIFI_AUTH_OPEN);
-            strlcpy(s_wifiScanRowWork[i].ssid, reinterpret_cast<const char *>(rec->ssid), sizeof(s_wifiScanRowWork[i].ssid));
-        }
+        auto &row = s_wifiScanRowWork[rowCount++];
+        row.rssi = rec->rssi;
+        row.open = rec->authmode == WIFI_AUTH_OPEN;
+        strlcpy(row.ssid, reinterpret_cast<const char *>(rec->ssid), sizeof(row.ssid));
     }
     portENTER_CRITICAL(&s_wifiScanCacheMux);
     s_wifiScanCacheCount = rowCount;

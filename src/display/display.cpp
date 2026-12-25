@@ -84,7 +84,7 @@ void displayInit() {
      * Do not register loopTask with esp_task_wdt: full-window 4C e-paper refresh can block ~20s
      * inside nextPage(), which would trigger a task WDT abort. Long draws are expected on this device.
      */
-    displayInitEpd();
+    // A boot with an unchanged view may never draw. Leave panel power-on to displayResumeSpiForDraw().
 }
 
 void displayStartTask() { displayTaskStart(); }

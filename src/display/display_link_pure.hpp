@@ -14,6 +14,7 @@ enum class DisplayHeartIcon : uint8_t {
 /** Tracks continuous Wi-Fi/MQTT outage for the heart-crack grace period. */
 struct DisplayLinkState {
     unsigned long outageSinceMs = 0UL;
+    bool inOutage = false;
 };
 
 /** STA is "online" only when Wi-Fi and MQTT are both up. AP/setup ignores link health. */
@@ -33,12 +34,13 @@ inline auto displayLinkIsOnline(bool apMode, bool wifiOk, bool mqttOk) -> bool {
 inline auto displayHeartIconDecide(bool apMode, bool wifiOk, bool mqttOk, unsigned long nowMs, unsigned long graceMs,
                                    DisplayLinkState &st) -> DisplayHeartIcon {
     if (displayLinkIsOnline(apMode, wifiOk, mqttOk)) {
-        st.outageSinceMs = 0UL;
+        st = {};
         return DisplayHeartIcon::Filled;
     }
 
-    if (st.outageSinceMs == 0UL) {
-        st.outageSinceMs = (nowMs == 0UL) ? 1UL : nowMs;
+    if (!st.inOutage) {
+        st.inOutage = true;
+        st.outageSinceMs = nowMs;
         return DisplayHeartIcon::Filled;
     }
 

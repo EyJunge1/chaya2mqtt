@@ -13,6 +13,24 @@ void test_ota_queue_check_keeps_pending_release() {
     TEST_ASSERT_TRUE(otaGithubCheckMayClearPendingRelease(false));
 }
 
+void test_ota_channel_switch_invalidates_retry() {
+    OtaStatus status{};
+    status.channel = OtaChannel::Beta;
+    status.phase = OtaPhase::Error;
+    status.availableVersion[0] = '1';
+    status.error[0] = 'x';
+    bool pending = true;
+    otaApplyChannel(status, pending, OtaChannel::Beta);
+    TEST_ASSERT_TRUE(pending);
+    TEST_ASSERT_EQUAL_STRING("1", status.availableVersion);
+    otaApplyChannel(status, pending, OtaChannel::Stable);
+    TEST_ASSERT_FALSE(pending);
+    TEST_ASSERT_TRUE(status.channel == OtaChannel::Stable);
+    TEST_ASSERT_TRUE(status.phase == OtaPhase::Idle);
+    TEST_ASSERT_EQUAL_STRING("", status.availableVersion);
+    TEST_ASSERT_EQUAL_STRING("", status.error);
+}
+
 void test_ota_health_window() {
     TEST_ASSERT_FALSE(otaHealthWindowElapsed(false, true, true, 1000UL, 40000UL));
     TEST_ASSERT_FALSE(otaHealthWindowElapsed(true, false, true, 1000UL, 40000UL));
@@ -155,6 +173,24 @@ void test_ota_github_release_select() {
     TEST_ASSERT_FALSE(otaSelectReleaseFromListJson(splitAssets, false, tag, sizeof(tag), &isPre, true));
 }
 
+void test_ota_release_selection_requires_exact_strings_and_flags() {
+    const char *list = R"([{"tag_name":"v5.0.0","draft":false,"prerelease":true},
+                           {"tag_name":"v4.0.0-rc.1","draft":false,"prerelease":false},
+                           {"tag_name":"v3.0.0\u0000extra","draft":false,"prerelease":false},
+                           {"tag_name":"v2.0.0","draft":false,"prerelease":false}])";
+    char tag[32]{};
+    bool pre = true;
+    TEST_ASSERT_TRUE(otaSelectReleaseFromListJson(list, true, tag, sizeof(tag), &pre, false));
+    TEST_ASSERT_EQUAL_STRING("v2.0.0", tag);
+    TEST_ASSERT_FALSE(pre);
+    TEST_ASSERT_FALSE(otaSelectReleaseFromListJson(list, true, tag, 6, &pre, false));
+    TEST_ASSERT_EQUAL_STRING("", tag);
+    JsonDocument doc;
+    TEST_ASSERT_TRUE(otaDeserializeJson(R"({"assets":[{"name":"firmware.bin\u0000extra"},{"name":"firmware.sha512"}]})", doc));
+    TEST_ASSERT_FALSE(otaReleaseHasRequiredAssets(doc.as<JsonVariantConst>()));
+    TEST_ASSERT_FALSE(otaJsonHasAssetName(doc.as<JsonVariantConst>(), "firmware.bin"));
+}
+
 void test_ota_github_release_filter() {
     TEST_ASSERT_FALSE(otaGithubJsonRootIsArray(nullptr));
     TEST_ASSERT_FALSE(otaGithubJsonRootIsArray(""));
@@ -237,6 +273,8 @@ void test_ota_download_url_allowlist() {
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_ota_version_compare);
+    RUN_TEST(test_ota_channel_switch_invalidates_retry);
+    RUN_TEST(test_ota_release_selection_requires_exact_strings_and_flags);
     RUN_TEST(test_ota_github_release_select);
     RUN_TEST(test_ota_github_release_filter);
     RUN_TEST(test_ota_download_url_allowlist);

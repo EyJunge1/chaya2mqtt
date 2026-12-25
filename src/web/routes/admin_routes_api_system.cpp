@@ -50,8 +50,8 @@ void handleApiResetPost(AsyncWebServerRequest *req, NetCmd cmd, const char *mess
         sendErr(req, 503, shutdown || factoryQueued ? "shutdown" : "busy");
         return;
     }
-    if (batteryCriticalLow(batteryPercent())) {
-        sendErr(req, 503, "battery");
+    if (const int pct = batteryPercent(); batteryCriticalLow(pct)) {
+        sendErr(req, 503, pct < 0 ? "battery_unavailable" : "battery");
         return;
     }
     bool expected = false;

@@ -33,9 +33,7 @@ static bool s_mqttSettingsChangedDeferred = false;
 
 static void mqttFinishSettingsApply() {
     mqttEndSettingsApply();
-    if (mqttSettingsApplyShouldClearPending(mqttCfgHasUnappliedPending())) {
-        mqttCfgSetApplyPending(false);
-    } else {
+    if (!mqttCfgFinishApplyIfCurrent()) {
         s_mqttSettingsChangedDeferred = true;
     }
 }
@@ -77,6 +75,7 @@ static void handleNetCommand(NetCmd cmd) {
         chayaTaskWatchdogReset();
         mqttCfgApplyPendingToActive();
         if (mqttCfgMatchesNvs()) {
+            mqttCfgSetNvsWriteFailed(false);
             if (!mqttSettingsApplyShouldFinish(mqttSetup())) {
                 s_mqttSettingsChangedDeferred = true;
                 ESP_LOGW(TAG, "MQTT settings apply: setup kill timeout — keep publish blocked");
@@ -144,7 +143,9 @@ static void networkTaskFn(void *) {
         NetCmd cmd;
         const uint32_t pollMs = configIsApMode() ? kNetworkPollApMs : kNetworkPollStaMs;
         bool hasCmd = false;
-        if (s_mqttSettingsChangedDeferred && !wlanEpdRefreshActive() && !g_factoryResetQueued.load(std::memory_order_acquire)) {
+        if (s_mqttSettingsChangedDeferred &&
+            !mqttSettingsApplyShouldDefer(wlanEpdRefreshActive(), g_factoryResetQueued.load(std::memory_order_acquire),
+                                          g_systemShutdownInProgress.load(std::memory_order_acquire))) {
             s_mqttSettingsChangedDeferred = false;
             cmd = NetCmd::MqttSettingsChanged;
             hasCmd = true;

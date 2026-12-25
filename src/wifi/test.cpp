@@ -35,6 +35,7 @@ static bool s_wifiConnTestBeginPending = false;
 static bool s_wifiConnTestAbortPending = false;
 // Bumped on abort/reset so an in-flight WiFi.begin can be discarded.
 static uint32_t s_wifiConnTestEpoch = 0;
+static bool s_wifiConnTestSaving = false;
 
 static inline void wifiTestLock() {
     if (g_wifiTestMutex != nullptr) {
@@ -116,7 +117,7 @@ void wifiConnectionTestServiceLoop() {
     if (s_wifiConnTestBeginPending) {
         if (s_wifiScanInProgress.load(std::memory_order_acquire) || wlanEpdRefreshActive()) {
             const unsigned long started = s_wifiConnTestStartMs;
-            if (started != 0UL && (millis() - started) > kWifiConnectionTestBeginWaitMs) {
+            if ((millis() - started) > kWifiConnectionTestBeginWaitMs) {
                 s_wifiConnTestBeginPending = false;
                 wifiConnTestSetStateLocked(WlanWifiConnectionTestState::Fail);
                 wifiTestUnlock();
@@ -224,53 +225,47 @@ void wlanAbortWifiConnectionTest() {
     wifiTestUnlock();
 }
 
-bool wlanRetryWifiConnectionTest() {
-    wifiTestLock();
-    if (s_wifiConnTestState != WlanWifiConnectionTestState::Fail || s_wifiConnTestCfg.ssid[0] == '\0') {
-        wifiTestUnlock();
+static bool wifiConnTestQueueLocked(const WlanConfig &cfg) {
+    if (s_wifiConnTestSaving || wlanEpdRefreshActive() || s_wifiScanInProgress.load(std::memory_order_acquire)) {
         return false;
     }
-    const WlanConfig cfgCopy = s_wifiConnTestCfg;
-    wifiTestUnlock();
-    return wlanStartWifiConnectionTest(cfgCopy);
-}
-
-bool wlanStartWifiConnectionTest(const WlanConfig &cfg) {
-    if (!configIsApMode() || cfg.ssid[0] == '\0' || wlanConfigValidate(&cfg) != nullptr) {
-        return false;
+    if (wifiConnTestRfMayBeUpLocked()) {
+        s_wifiConnTestAbortPending = true;
     }
-    if (wlanEpdRefreshActive()) {
-        ESP_LOGW(TAG, "WLAN connection test deferred: EPD refresh active");
-        return false;
-    }
-    if (s_wifiScanInProgress.load(std::memory_order_acquire)) {
-        ESP_LOGW(TAG, "WLAN connection test deferred: scan in progress");
-        return false;
-    }
-    wlanAbortWifiConnectionTest();
-
-    wifiTestLock();
-    // Close the race with a refresh or scan beginning after the first check.
-    if (wlanEpdRefreshActive() || s_wifiScanInProgress.load(std::memory_order_acquire)) {
-        wifiTestUnlock();
-        ESP_LOGW(TAG, "WLAN connection test deferred: EPD refresh or scan started");
-        return false;
-    }
+    ++s_wifiConnTestEpoch;
     s_wifiConnTestCfg = cfg;
     s_wifiConnTestStartMs = millis();
     wifiConnTestSetStateLocked(WlanWifiConnectionTestState::Testing);
     s_wifiConnTestBeginPending = true;
-    wifiTestUnlock();
     return true;
+}
+
+bool wlanRetryWifiConnectionTest() {
+    wifiTestLock();
+    const bool queued = configIsApMode() && s_wifiConnTestState == WlanWifiConnectionTestState::Fail &&
+                        s_wifiConnTestCfg.ssid[0] != '\0' && wifiConnTestQueueLocked(s_wifiConnTestCfg);
+    wifiTestUnlock();
+    return queued;
+}
+
+bool wlanStartWifiConnectionTest(const WlanConfig &cfg) {
+    if (!configIsApMode() || wlanConfigValidate(&cfg) != nullptr) {
+        return false;
+    }
+    wifiTestLock();
+    const bool queued = wifiConnTestQueueLocked(cfg);
+    wifiTestUnlock();
+    return queued;
 }
 
 bool wlanCommitWifiConnectionTest() {
     WlanConfig cfgCopy{};
     wifiTestLock();
-    if (s_wifiConnTestState != WlanWifiConnectionTestState::Ok) {
+    if (s_wifiConnTestSaving || s_wifiConnTestState != WlanWifiConnectionTestState::Ok) {
         wifiTestUnlock();
         return false;
     }
+    const uint32_t epoch = s_wifiConnTestEpoch;
     cfgCopy = s_wifiConnTestCfg;
     wifiTestUnlock();
     // RC-NET-06: do not hold g_wifiTestMutex across IP probe / NVS (captive DNS + TWDT).
@@ -280,19 +275,20 @@ bool wlanCommitWifiConnectionTest() {
         return false;
     }
     wifiTestLock();
-    const bool stillOk = s_wifiConnTestState == WlanWifiConnectionTestState::Ok;
+    if (s_wifiConnTestSaving || s_wifiConnTestEpoch != epoch || s_wifiConnTestState != WlanWifiConnectionTestState::Ok) {
+        wifiTestUnlock();
+        return false;
+    }
+    // Reserve this generation without holding the test mutex during flash I/O.
+    s_wifiConnTestSaving = true;
     wifiTestUnlock();
-    if (!stillOk) {
-        ESP_LOGW(TAG, "WLAN commit refused: test no longer Ok");
-        return false;
-    }
-    if (!wlanSaveConfigToNvs(cfgCopy)) {
-        ESP_LOGW(TAG, "WLAN commit: wlanSaveConfigToNvs failed (NVS full?)");
-        return false;
-    }
+    const bool saved = wlanSaveConfigToNvs(cfgCopy);
     wifiTestLock();
-    s_wifiConnTestAbortPending = true;
-    wifiConnTestResetToIdleLocked();
+    s_wifiConnTestSaving = false;
+    if (saved && s_wifiConnTestEpoch == epoch) {
+        s_wifiConnTestAbortPending = true;
+        wifiConnTestResetToIdleLocked();
+    }
     wifiTestUnlock();
-    return true;
+    return saved;
 }

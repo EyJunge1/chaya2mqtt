@@ -7,7 +7,6 @@
 #include "web/admin_restart_pure.hpp"
 #include "web/web_middleware.hpp"
 
-#include "async/app_task.hpp"
 #include "async/event_types.hpp"
 #include "async/system_lifecycle.hpp"
 #include "async/task_handles.hpp"
@@ -84,13 +83,9 @@ void webAdminLoop() {
     const bool shutdownInProgress = g_systemShutdownInProgress.load(std::memory_order_acquire);
     const bool otaBusyForApply = otaBlocksDestructiveAction();
     const bool factoryQueued = g_factoryResetQueued.load(std::memory_order_acquire);
+    // The app task polls every 500 ms. Self-notifying while blocked would spin instead of waiting.
     if (g_webAdminSettingsApplyPending.load(std::memory_order_acquire) &&
-        !webAdminDeferredApplyAllowed(shutdownInProgress, otaBusyForApply, factoryQueued)) {
-        if (!shutdownInProgress && !factoryQueued) {
-            appTaskNotify();
-        }
-    } else if (g_webAdminSettingsApplyPending.load(std::memory_order_acquire) &&
-               webAdminDeferredApplyAllowed(shutdownInProgress, otaBusyForApply, factoryQueued)) {
+        webAdminDeferredApplyAllowed(shutdownInProgress, otaBusyForApply, factoryQueued)) {
         uint8_t daysApply;
         char langApply[3];
         char themeApply[8];
@@ -182,12 +177,7 @@ void webAdminLoop() {
             s_webAdminMqttApplyQueuedVersion.store(v, std::memory_order_release);
         } else {
             ESP_LOGW(TAG, "netCmd queue full (MqttSettingsChanged)");
-            appTaskNotify();
         }
-    } else if (webAdminMqttApplyUnqueuedPure(v, s_webAdminMqttApplyQueuedVersion.load(std::memory_order_acquire)) &&
-               !g_systemShutdownInProgress.load(std::memory_order_acquire) &&
-               adminApplyBlockedByOta(otaBlocksDestructiveAction())) {
-        appTaskNotify();
     }
 
     const bool rebootReq = g_webAdminRebootRequested.load(std::memory_order_acquire);
@@ -209,7 +199,6 @@ void webAdminLoop() {
                 ESP_LOGW(TAG, "Reboot/reconnect deferred: apply pending (mqtt=%d settings=%d unqueued=%d inflight=%d)",
                          mqttApplyPending ? 1 : 0, settingsApplyPending ? 1 : 0, mqttApplyUnqueued ? 1 : 0,
                          applyInFlight ? 1 : 0);
-                appTaskNotify();
             }
             return;
         }
@@ -218,16 +207,16 @@ void webAdminLoop() {
         if (!systemShutdownTryClaim()) {
             return;
         }
+        // Acquire the POST guard first: a completed POST must publish its pending flags before we read them.
+        const bool applyInFlight2 = g_webAdminApplyInFlight.load(std::memory_order_acquire) > 0U;
         const bool mqttApplyPending2 = mqttCfgApplyPending();
         const bool settingsApplyPending2 = g_webAdminSettingsApplyPending.load(std::memory_order_acquire);
         const bool mqttApplyUnqueued2 = webAdminMqttApplyUnqueued();
-        const bool applyInFlight2 = g_webAdminApplyInFlight.load(std::memory_order_acquire) > 0U;
         if (webAdminRestartBlocked(otaBlocksDestructiveAction(), mqttApplyPending2, settingsApplyPending2, mqttApplyUnqueued2,
                                    applyInFlight2) ||
             g_factoryResetQueued.load(std::memory_order_acquire)) {
             systemShutdownRelease();
             ESP_LOGW(TAG, "Reboot/reconnect deferred: apply raced shutdown");
-            appTaskNotify();
             return;
         }
         webServerEnd();

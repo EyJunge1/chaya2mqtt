@@ -30,12 +30,9 @@ constexpr const char kNvsKeyWifiRecRest[] = "rec_rst";
 uint8_t recoveryRestartsUsedToday() {
     time_t nowSec = time(nullptr);
     const uint32_t day = (nowSec > 1700000000) ? static_cast<uint32_t>(nowSec / 86400) : 0U;
-    const uint32_t storedDay = app_nvs::readUInt(kNvsNsWifi, kNvsKeyWifiRecDay, 0U);
-    if (day == 0U || storedDay != day) {
-        return 0U;
-    }
-    const uint8_t n = app_nvs::readUChar(kNvsNsWifi, kNvsKeyWifiRecRest, 0U);
-    return n;
+    const uint32_t storedDay = day != 0U ? app_nvs::readUInt(kNvsNsWifi, kNvsKeyWifiRecDay, 0U) : 0U;
+    const uint8_t n = day != 0U && day == storedDay ? app_nvs::readUChar(kNvsNsWifi, kNvsKeyWifiRecRest, 0U) : 0U;
+    return recoveryRestartsUsed(day, storedDay, n);
 }
 
 void recoveryNoteRestart() {
@@ -78,7 +75,10 @@ void wlanRecoveryServiceLoop() {
     const bool otaBlock = otaBlocksDestructiveAction();
     const unsigned long nowMs = millis();
     const unsigned long uptimeMs = static_cast<unsigned long>(esp_timer_get_time() / 1000LL);
-    const uint8_t restartsUsed = recoveryRestartsUsedToday();
+    const bool restartPossible = !apMode && !connected && hasCreds && !otaBlock &&
+                                 uptimeMs >= kWlanRecoveryMinUptimeBeforeRestartMs && s_recovery.linkDownSinceMs != 0UL &&
+                                 nowMs - s_recovery.linkDownSinceMs >= kWlanRecoveryRestartAfterMs;
+    const uint8_t restartsUsed = restartPossible ? recoveryRestartsUsedToday() : 0U;
 
     const unsigned long lastForcedBeforeDecide = s_recovery.lastForcedReassocMs;
     const WlanRecoveryAction action = wlanRecoveryDecide(apMode, connected, otaBlock, hasCreds, nowMs, uptimeMs, s_recovery,

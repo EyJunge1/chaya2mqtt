@@ -2,6 +2,7 @@
 
 #include "battery_config.hpp"
 
+#include <cstdint>
 #include <iterator>
 #include <span>
 
@@ -47,5 +48,22 @@ inline auto batteryPctFromMilliVolts(int mv) -> int {
     }
     return 100;
 }
+
+/** Bridge one missed poll; failed reads never extend the original deadline. */
+struct BatteryCache {
+    int mv{};
+    int64_t lastGoodMs{};
+
+    void record(int measuredMv, int64_t nowMs) {
+        if (measuredMv > 0) {
+            mv = measuredMv;
+            lastGoodMs = nowMs;
+        }
+    }
+
+    [[nodiscard]] auto availableMv(int64_t nowMs) const -> int {
+        return nowMs - lastGoodMs < 2 * static_cast<int64_t>(kBatteryPollMs) ? mv : 0;
+    }
+};
 
 inline auto batteryCriticalLow(int pct) -> bool { return pct < kBatteryCriticalPct; }

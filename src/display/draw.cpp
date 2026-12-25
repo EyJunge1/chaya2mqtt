@@ -44,9 +44,9 @@ static char s_wifiQrPayload[kWifiQrPayloadMaxLen];
 static constexpr int kDisplayRightMargin = 4;
 static constexpr int16_t kBatteryTopMargin = 4;
 
-uint16_t displayFgColor() { return configGetEinkDark() ? EPD_WHITE : EPD_BLACK; }
+uint16_t displayFgColor(bool dark) { return dark ? EPD_WHITE : EPD_BLACK; }
 
-uint16_t displayBgColor() { return configGetEinkDark() ? EPD_BLACK : EPD_WHITE; }
+uint16_t displayBgColor(bool dark) { return dark ? EPD_BLACK : EPD_WHITE; }
 
 static void drawLucideIcon(int16_t x, int16_t y, const uint8_t *bitmap, int16_t w, int16_t h, uint16_t color) {
     displayPanel().drawBitmap(x, y, bitmap, w, h, color);
@@ -101,9 +101,8 @@ static bool splashApSetupSnapshot(char *ssid, size_t ssidLen, char *ip, size_t i
 }
 
 // Same top-right placement as the RX/TX heart counter view.
-static void drawBatteryTopRight(int batPct) {
+static void drawBatteryTopRight(int batPct, uint16_t batColor) {
     auto &epd = displayPanel();
-    uint16_t batColor = displayFgColor();
     switch (displayBatteryColor(batPct)) {
     case DisplayBatteryColor::Red:
         batColor = EPD_RED;
@@ -123,7 +122,8 @@ void drawCenteredTextScreen(const char *text, uint8_t startSize, uint8_t minSize
     auto &epd = displayPanel();
     const int dw = epd.width();
     const int dh = epd.height();
-    const uint16_t bg = displayBgColor();
+    const bool dark = configGetEinkDark();
+    const uint16_t bg = displayBgColor(dark);
 
     epd.setTextColor(color);
     uint8_t textSize = startSize;
@@ -156,7 +156,7 @@ void drawCenteredTextScreen(const char *text, uint8_t startSize, uint8_t minSize
         epd.setCursor(static_cast<int16_t>(cursorX), static_cast<int16_t>(cursorY));
         epd.print(text);
         if (showBattery) {
-            drawBatteryTopRight(batteryPercent());
+            drawBatteryTopRight(batteryPercent(), displayFgColor(dark));
         }
     } while (epd.nextPage());
 }
@@ -174,15 +174,15 @@ static void formatCappedCounterForDisplay(int rawCounter, int baseline, char *bu
 
 } // namespace
 
-HeartCounterDrawSnapshot drawHeartWithNumber(DisplayHeartIcon icon) {
+HeartCounterDrawSnapshot drawHeartWithNumber(DisplayHeartIcon icon, bool dark) {
     displayResumeSpiForDraw();
 
     const bool showFooter = (icon != DisplayHeartIcon::Crack);
     ESP_LOGI(TAG, "Drawing Lucide heart (icon=%u showFooter=%d)...", static_cast<unsigned>(icon), showFooter ? 1 : 0);
 
     auto &epd = displayPanel();
-    const uint16_t fg = displayFgColor();
-    const uint16_t bg = displayBgColor();
+    const uint16_t fg = displayFgColor(dark);
+    const uint16_t bg = displayBgColor(dark);
     const int dw = epd.width();
     const int dh = epd.height();
 
@@ -272,7 +272,7 @@ HeartCounterDrawSnapshot drawHeartWithNumber(DisplayHeartIcon icon) {
             epd.print(sentBuf);
         }
 
-        drawBatteryTopRight(snap.batteryPercent);
+        drawBatteryTopRight(snap.batteryPercent, fg);
 
     } while (epd.nextPage());
 
@@ -409,7 +409,8 @@ void drawPowerOffScreen() {
 
     ESP_LOGI(TAG, "Drawing power-off Lucide heart-off...");
     auto &epd = displayPanel();
-    const uint16_t bg = displayBgColor();
+    const bool dark = configGetEinkDark();
+    const uint16_t bg = displayBgColor(dark);
     static constexpr char kTitle[] = "Chaya2MQTT";
     // Same size as the configured-Wi-Fi startup title, with equal outer/title gaps.
     static constexpr uint8_t kTitleSize = 3;
@@ -437,7 +438,7 @@ void drawPowerOffScreen() {
         epd.setTextSize(kTitleSize);
         epd.setCursor(titleX, kTitleTop);
         epd.print(kTitle);
-        drawLucideIcon(heartX, heartY, kIconHeartOff, kIconHeartOffW, kIconHeartOffH, displayFgColor());
+        drawLucideIcon(heartX, heartY, kIconHeartOff, kIconHeartOffW, kIconHeartOffH, displayFgColor(dark));
     } while (epd.nextPage());
 
     epd.hibernate();

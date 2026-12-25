@@ -65,6 +65,15 @@ describe("DashboardPage", () => {
     expect(container.querySelector(`.lucide-${iconName}`)).toBeInTheDocument();
   });
 
+  it("distinguishes an unavailable measurement from an empty battery", () => {
+    setLanguage("en");
+    const { container } = render(DashboardPage, {
+      props: { device: { ...device, batteryMv: 0, batteryPct: 0 }, chaya, wifi, onToast: vi.fn() },
+    });
+    expect(container).toHaveTextContent("Battery level unavailable");
+    expect(container).not.toHaveTextContent("Battery critically low");
+  });
+
   it("shows RadioOff when MQTT is not configured", () => {
     setLanguage("en");
     const { container } = render(DashboardPage, {

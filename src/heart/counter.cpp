@@ -30,17 +30,25 @@ int heartDisplayRxDelta() { return heartDisplayDelta(heartCounter, counterBaseli
 
 int heartDisplayTxDelta() { return heartDisplayDelta(heartSentCounter, sentCountBaseline); }
 
-void heartCounterStoreFromRemote(int value) {
+bool heartCounterStoreFromRemote(int value) {
     portENTER_CRITICAL(&s_heartDisplayMux);
-    heartCounter.store(value, std::memory_order_relaxed);
+    const bool changed = heartApplyAllowed(g_systemShutdownInProgress.load(std::memory_order_acquire),
+                                           g_chayaNvsWritesSuspended.load(std::memory_order_acquire)) &&
+                         heartCounter.load(std::memory_order_relaxed) != value;
+    if (changed) {
+        heartCounter.store(value, std::memory_order_relaxed);
+    }
     portEXIT_CRITICAL(&s_heartDisplayMux);
-    sseMarkDirty(kSseChaya);
+    if (changed) {
+        sseMarkDirty(kSseChaya);
+    }
+    return changed;
 }
 
 bool heartSentCounterApplyAfterSuccessfulPublish(int expected) {
     bool applied = false;
-    int next = 0;
     portENTER_CRITICAL(&s_heartDisplayMux);
+    int next = heartSentCounter.load(std::memory_order_relaxed);
     if (heartSentApplyIfAllowed(&next, expected, g_systemShutdownInProgress.load(std::memory_order_acquire),
                                 g_chayaNvsWritesSuspended.load(std::memory_order_acquire))) {
         heartSentCounter.store(next, std::memory_order_relaxed);

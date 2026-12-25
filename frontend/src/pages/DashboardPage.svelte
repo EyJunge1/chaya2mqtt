@@ -196,15 +196,19 @@
                 ? "text-status-ok"
                 : "text-warning",
           )}
-          <Badge aria-label={`${i18n.t("dashboard.battery")}: ${batteryPct}%`}>
-            <span style:color={batteryColor} class="inline-flex">
-              <BatteryIcon size={18} aria-hidden="true" />
-            </span>
-            {batteryPct}%
-          </Badge>
+          {#if device.batteryMv > 0}
+            <Badge aria-label={`${i18n.t("dashboard.battery")}: ${batteryPct}%`}>
+              <span style:color={batteryColor} class="inline-flex">
+                <BatteryIcon size={18} aria-hidden="true" />
+              </span>
+              {batteryPct}%
+            </Badge>
+          {:else}
+            <Badge>{i18n.t("dashboard.battery-unavailable")}</Badge>
+          {/if}
         </div>
       </div>
-      {#if batteryPct < 15}
+      {#if device.batteryMv > 0 && batteryPct < 15}
         <Alert variant="warning">{i18n.t("dashboard.battery-critical")}</Alert>
       {/if}
       <dl

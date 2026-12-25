@@ -144,8 +144,9 @@ class DeviceRuntime {
         if (!mqttPublishAckConfirm(&publishAck_, messageId, clientGeneration_)) {
             return false;
         }
-        localTxCounter_ = heartSentCounterNextPure(localTxCounter_);
-        return true;
+        const int expected = publishAck_.expectedCounter;
+        publishAck_ = {};
+        return heartSentApplyIfAllowed(&localTxCounter_, expected, false, false);
     }
 
     bool confirmPendingPublish() { return confirmPublish(publishAck_.messageId); }

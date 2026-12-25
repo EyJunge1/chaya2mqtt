@@ -71,7 +71,11 @@ void webSendJsonDoc(AsyncWebServerRequest *req, int code, JsonDocument &doc) {
         return;
     }
     String body;
-    serializeJson(doc, body);
+    const size_t expected = measureJson(doc);
+    if (serializeJson(doc, body) != expected || body.length() != expected) {
+        webSendEmpty(req, 500);
+        return;
+    }
     AsyncWebServerResponse *resp = req->beginResponse(code, "application/json", body);
     webAddSecurityHeaders(resp);
     req->send(resp);
