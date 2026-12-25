@@ -367,7 +367,10 @@
       <main
         class={cn(
           CONTENT_SHELL,
-          "pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:pt-6 md:pb-8",
+          "pt-4 md:pt-6",
+          import.meta.env.MODE === "sim"
+            ? "pb-[calc(4.5rem+env(safe-area-inset-bottom))]"
+            : "pb-[max(1.5rem,env(safe-area-inset-bottom))] md:pb-8",
         )}
       >
         {@render children()}

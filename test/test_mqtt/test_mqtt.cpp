@@ -527,8 +527,35 @@ void test_heart_history_offline_resync() {
     TEST_ASSERT_EQUAL_UINT32(6, restored.total);
 }
 
+void test_monthly_archive() {
+    HeartHistory history{};
+    history.selectPair("", "abcdef");
+    const uint32_t january = 1767225600U; // 2026-01-01 UTC
+    history.update(true, 10, january - 1U, true);
+    TEST_ASSERT_EQUAL_UINT32(0, history.monthCount);
+    history.update(true, 11, january - 1U, false);
+    history.update(false, 1, january, false);
+    history.update(true, 15, january, true);
+    history.update(true, 15, january, false);
+    TEST_ASSERT_EQUAL_UINT32(2, history.monthCount);
+    TEST_ASSERT_EQUAL_UINT32(672, history.latestMonth);
+    TEST_ASSERT_EQUAL_UINT32(1, history.months[671 % 120].total);
+    TEST_ASSERT_EQUAL_UINT32(6, history.months[672 % 120].total);
+    TEST_ASSERT_EQUAL_UINT32(1, history.months[672 % 120].activity);
+    history.observeDay(january / 86400U + 59U);
+    TEST_ASSERT_EQUAL_UINT32(0, history.months[673 % 120].total);
+    TEST_ASSERT_EQUAL_UINT32(6, history.months[674 % 120].total);
+    TEST_ASSERT_EQUAL_UINT32(0, history.months[674 % 120].activity);
+    history.observeDay(january / 86400U + 4000U);
+    TEST_ASSERT_EQUAL_UINT32(120, history.monthCount);
+    TEST_ASSERT_EQUAL_UINT32(0, history.months[671 % 120].activity);
+    history.selectPair("", "123456");
+    TEST_ASSERT_EQUAL_UINT32(0, history.monthCount);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_monthly_archive);
     RUN_TEST(test_heart_history_tracks_mutual_days);
     RUN_TEST(test_heart_history_clock_and_pairing);
     RUN_TEST(test_heart_history_offline_resync);

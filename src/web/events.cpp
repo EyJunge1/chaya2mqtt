@@ -169,7 +169,7 @@ void webEventsTick() {
     const bool wantOta = (workBits & kSseOta) != 0U;
     const bool wantDevice = (workBits & kSseDevice) != 0U;
 
-    HeartSnapshot snap{};
+    static HeartSnapshot snap{}; // App task only; includes the monthly archive.
     bool mqttLineOk = false;
     bool mqttPageRelevant = false;
     bool mqttPaired = false;
@@ -242,7 +242,8 @@ void webEventsTick() {
     }
     portEXIT_CRITICAL(&s_esCacheMux);
 
-    char buf[640];
+    // App task only. Allow 120 pairs of uint32 values plus the daily history.
+    static char buf[3584];
 
     if (chayaDirty) {
         const size_t n = buildChayaPayload(snap, mqttLineOk, mqttPageRelevant, mqttPaired, buf, sizeof(buf));

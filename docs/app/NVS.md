@@ -35,7 +35,12 @@ Flash key-value store. Namespaces and key names:
 | `counter` | Absolute RX |
 | `sentCount` | Absolute TX |
 | `baseBlob` | Display baselines for periodic and cap resets |
-| `historyV1` | Pair identities, raw checkpoints, combined total, last receipt, current and best streak, seven UTC day slots |
+| `historyV1` | Legacy history, read on upgrade if V2 is absent |
+| `historyV2` | Pair identities, raw checkpoints, combined total, last receipt, streaks, seven UTC days and a rolling 120-month archive |
+
+The archive starts with the first live, clock-synced heart after pairing or upgrade. V1 totals, streaks and days survive migration; older months are not reconstructed. Each slot stores the cumulative total at the last observation and the number of dated live events (both directions). A replayed counter can advance the total but cannot date missing hearts. Unobserved months are gaps, not zeros. This archive is local to the board, not synchronized over MQTT.
+
+On Home, enlarge **Total Hearts** for the cumulative graph or add **Monthly activity** under **Customize statistics**. The latter shows the latest recorded month in the small tile. Both graphs use MM/YY and page through six months at a time.
 
 Home statistics start with the stored absolute RX and TX counts on upgrade; there is no retrospective daily history. Changing either pairing ID clears the statistics. A factory reset removes the whole namespace. Like the counters, history writes are debounced for 30 seconds and flushed on orderly shutdown.
 

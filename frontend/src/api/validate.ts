@@ -69,6 +69,15 @@ function validStats(data: unknown): data is HeartStats {
   return (
     [stats.total, stats.streak, stats.best, stats.lastRx, stats.day].every(count) &&
     (stats.day ?? 0) <= 49710 &&
+    ((stats.months === undefined && stats.firstMonth === undefined) ||
+      (count(stats.firstMonth) &&
+        (stats.firstMonth ?? 0) <= 1633 &&
+        Array.isArray(stats.months) &&
+        stats.months.length <= 120 &&
+        stats.months.every(
+          (pair) =>
+            pair === null || (Array.isArray(pair) && pair.length === 2 && pair.every(count)),
+        ))) &&
     Array.isArray(stats.days) &&
     stats.days.length === 7 &&
     stats.days.every(

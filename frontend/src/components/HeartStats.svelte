@@ -1,20 +1,19 @@
 <script lang="ts">
   import type { HeartStats } from "../api/types.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
+  import { ChevronLeft, ChevronRight } from "@lucide/svelte";
   import Panel from "./Panel.svelte";
 
   let {
     stats,
     tile,
-    tall = false,
     chart = true,
   }: {
     stats: HeartStats;
     tile?: Card | "last";
-    tall?: boolean;
     chart?: boolean;
   } = $props();
-  type Card = "total" | "streak" | "week";
+  type Card = "monthly" | "total" | "streak" | "week";
   let selected = $state(6);
   let preview = $state<number | null>(null);
   let activePoint = $state<number | null>(null);
@@ -53,13 +52,10 @@
       const activity = counts
         ? `${i18n.t("dashboard.rx")}: ${counts[0]} · ${i18n.t("dashboard.tx")}: ${counts[1]}`
         : i18n.t("stats.unknown");
-      const total = stats.day && counts ? counts[0] + counts[1] : null;
       return {
-        summary: `${date.format(timestamp)} · ${total === null ? i18n.t("stats.unknown") : i18n.t(total === 1 ? "stats.oneHeart" : "stats.hearts", { count: total.toLocaleString(i18n.language) })}`,
         weekday: stats.day ? weekday.format(timestamp) : "—",
         detail: stats.day ? `${date.format(timestamp)} · ${activity}` : i18n.t("stats.unsynced"),
         counts: stats.day ? counts : null,
-        total,
       };
     }),
   );
@@ -67,20 +63,67 @@
   let activeTotalPoint = $state<number | null>(null);
   const recordedDays = $derived(week.filter((day) => day.counts !== null).length);
   const weeklySent = $derived(week.reduce((sum, day) => sum + (day.counts?.[1] ?? 0), 0));
-  const weekHeight = $derived(tall ? 15 : 6);
-  const totalMax = $derived(Math.max(1, ...week.map((day) => day.total ?? 0)));
+
+  const activity = $derived(tile === "monthly");
+  const archive = $derived(stats.months ?? []);
+  const monthFormat = $derived(
+    new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric", timeZone: "UTC" }),
+  );
+  let offset = $state(0);
+  const end = $derived(archive.length - Math.min(offset, Math.max(0, archive.length - 6)));
+  const displayedCount = $derived(
+    activity ? archive[chart ? end - 1 : archive.length - 1]?.[1] : stats.total,
+  );
+  const first = $derived(Math.max(0, end - 6));
+  function browse(step: number) {
+    activeTotalPoint = null;
+    offset = Math.max(0, Math.min(archive.length - 6, offset + step));
+  }
+  const months = $derived(
+    archive.slice(first, end).map((entry, index) => {
+      const id = (stats.firstMonth ?? 0) + first + index;
+      const timestamp = Date.UTC(1970, id, 1);
+      const count = entry?.[activity ? 1 : 0] ?? null;
+      const amount =
+        count === null
+          ? i18n.t("stats.unknown")
+          : i18n.t(count === 1 ? "stats.oneHeart" : "stats.hearts", {
+              count: count.toLocaleString(i18n.language),
+            });
+      return {
+        id,
+        count,
+        label: `${String((id % 12) + 1).padStart(2, "0")}/${String(1970 + Math.floor(id / 12)).slice(-2)}`,
+        name: monthFormat.format(timestamp),
+        summary: `${monthFormat.format(timestamp)} · ${amount}`,
+      };
+    }),
+  );
+  const monthDetail = $derived(
+    activeTotalPoint === null ? null : months[activeTotalPoint]?.summary,
+  );
+  const totalMax = $derived(Math.max(1, ...months.map((month) => month.count ?? 0)));
+  const monthLine = $derived(
+    months
+      .map(({ count }, index) =>
+        count === null
+          ? ""
+          : `${months[index - 1]?.count == null ? "M" : "L"}${2 * index + 1} ${pointY(count, totalMax)}`,
+      )
+      .join(" "),
+  );
   const directionMax = $derived(Math.max(1, ...week.flatMap((day) => day.counts ?? [])));
 
   function pointY(count: number, max = directionMax) {
     return 92 - (84 * count) / max;
   }
-  function line(direction: 0 | 1 | "total") {
+  function line(direction: 0 | 1) {
     // Odd x coordinates align with the centers of the seven day buttons.
     return week
-      .map(({ counts, total }, index) => {
-        if (!counts || total === null) return "";
+      .map(({ counts }, index) => {
+        if (!counts) return "";
         const command = week[index - 1]?.counts ? "L" : "M";
-        return `${command}${2 * index + 1} ${direction === "total" ? pointY(total, totalMax) : pointY(counts[direction])}`;
+        return `${command}${2 * index + 1} ${pointY(counts[direction])}`;
       })
       .join(" ");
   }
@@ -90,13 +133,23 @@
   }
 </script>
 
-<div class={["text-center tabular-nums", !tile && "mx-auto grid max-w-lg grid-cols-2 gap-3"]}>
+<div
+  class={[
+    "text-center tabular-nums",
+    tile ? "stat-cell" : "mx-auto grid max-w-lg grid-cols-2 gap-3",
+  ]}
+>
   {#snippet metric(card: "total" | "streak", label: string, value: string, detail: string)}
     <Panel>
-      <h2 class="text-xs font-medium text-muted sm:text-sm">{label}</h2>
-      <div class="my-1 grid min-h-20 grid-cols-1 content-center justify-items-center">
+      <div class={["metric-header", card === "total" && chart && months.length && "graph-header"]}>
+        <h2 class="text-xs font-medium text-muted sm:text-sm">{label}</h2>
+        {#if card === "total" && chart && months.length}
+          <p class="stat-value with-chart">{value}</p>
+        {/if}
+      </div>
+      <div class="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
         {#if chart && card === "streak"}
-          <div class="relative grid size-20 place-items-center">
+          <div class="relative grid aspect-square h-full max-h-36 max-w-full place-items-center">
             <svg
               viewBox="0 0 80 80"
               class="absolute inset-0 -rotate-90 text-accent"
@@ -117,21 +170,26 @@
                 />
               {/if}
             </svg>
-            <span class="max-w-14 text-sm font-semibold text-text-bright wrap-anywhere">
+            <span
+              class="ring-label absolute max-w-[75%] font-semibold text-text-bright wrap-anywhere"
+            >
               {value}
             </span>
           </div>
         {:else}
-          <p class="text-xl font-semibold text-text-bright wrap-anywhere sm:text-2xl">{value}</p>
-          {#if chart && stats.day}
+          {#if !chart || !months.length}
+            <p class={["stat-value", value.length > 8 && "long-value"]}>{value}</p>
+          {/if}
+          {#if chart && months.length}
             <div
-              class="relative mt-3 grid w-full grid-cols-7"
+              class="relative grid min-h-0 w-full flex-1"
+              style:grid-template-columns={`repeat(${months.length},minmax(0,1fr))`}
               role="group"
-              aria-label={i18n.t("stats.daily")}
+              aria-label={i18n.t(activity ? "stats.monthly" : "stats.cumulative")}
             >
               <svg
-                class={["pointer-events-none absolute top-0 w-full", tall ? "h-60" : "h-28"]}
-                viewBox="0 0 14 100"
+                class="pointer-events-none absolute top-0 h-[calc(100%-1rem)] w-full"
+                viewBox={`0 0 ${months.length * 2} 100`}
                 preserveAspectRatio="none"
                 aria-hidden="true"
                 fill="none"
@@ -145,20 +203,20 @@
                 />
                 <path
                   class="text-accent"
-                  d={line("total")}
+                  d={monthLine}
                   vector-effect="non-scaling-stroke"
                   stroke-width="2.5"
                   stroke-linejoin="round"
                 />
               </svg>
-              {#each week as day, index (index)}
+              {#each months as month, index (month.id)}
                 <button
                   type="button"
                   class={[
-                    "focus-ring min-w-0 cursor-pointer rounded-md text-xs",
+                    "focus-ring flex min-w-0 cursor-pointer flex-col rounded-md text-xs leading-4",
                     activeTotalPoint === index ? "bg-accent/10 text-accent" : "text-muted",
                   ]}
-                  aria-label={`${i18n.t("stats.total")}: ${day.summary}`}
+                  aria-label={`${label}: ${month.summary}`}
                   onmouseenter={() => (activeTotalPoint = index)}
                   onmouseleave={() => (activeTotalPoint = null)}
                   onfocus={() => (activeTotalPoint = index)}
@@ -168,52 +226,79 @@
                     if (event.key === "Escape") activeTotalPoint = null;
                   }}
                 >
-                  <span class={["relative block", tall ? "h-60" : "h-28"]} aria-hidden="true">
-                    {#if day.total === null}
+                  <span class="relative block w-full flex-1" aria-hidden="true">
+                    {#if month.count === null}
                       <span class="absolute inset-x-0 bottom-0">—</span>
                     {:else}
                       <span
                         class={[
                           "absolute left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent",
-                          activeTotalPoint === index || (activeTotalPoint === null && index === 6)
+                          activeTotalPoint === index ||
+                          (activeTotalPoint === null && index === months.length - 1)
                             ? "scale-125 bg-accent"
                             : "bg-surface",
                         ]}
-                        style:top={`${pointY(day.total, totalMax)}%`}
+                        style:top={`${pointY(month.count, totalMax)}%`}
                       ></span>
+                      {#if month.count < 100000}
+                        <span
+                          class="point-label absolute left-1/2 -translate-x-1/2 rounded bg-surface px-0.5 font-medium text-text-bright"
+                          style:top={`calc(${pointY(month.count, totalMax)}% - 1.5rem)`}
+                        >
+                          {month.count.toLocaleString(i18n.language)}
+                        </span>
+                      {/if}
                     {/if}
                   </span>
-                  {day.weekday}
+                  <span class="w-full text-center">{month.label}</span>
                 </button>
               {/each}
-              {#if activeTotalPoint !== null}
-                <span
-                  role="tooltip"
-                  class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 w-max max-w-36 -translate-x-1/2 rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-text-bright shadow-md"
-                >
-                  {week[activeTotalPoint].summary}
-                </span>
-              {/if}
             </div>
           {/if}
         {/if}
       </div>
-      {#if card !== "total" || chart}<p class="text-xs text-muted">{detail}</p>{/if}
+      {#if card === "streak" || chart}
+        <div class="stat-footer flex items-center justify-center gap-2 text-xs text-muted">
+          {#if card === "total" && archive.length > 6}<button
+              class="focus-ring rounded-md px-2 enabled:hover:bg-accent/10 disabled:opacity-30"
+              disabled={first === 0}
+              aria-label={i18n.t("stats.older")}
+              onclick={() => browse(6)}
+            >
+              <ChevronLeft size={16} />
+            </button>{/if}
+          {#if card === "total" && monthDetail}
+            <span role="tooltip" class="font-medium text-text-bright">{monthDetail}</span>
+          {:else}
+            <p>{card === "total" && !months.length ? i18n.t("stats.noMonths") : detail}</p>
+          {/if}
+          {#if card === "total" && archive.length > 6}<button
+              class="focus-ring rounded-md px-2 enabled:hover:bg-accent/10 disabled:opacity-30"
+              disabled={end === archive.length}
+              aria-label={i18n.t("stats.newer")}
+              onclick={() => browse(-6)}
+            >
+              <ChevronRight size={16} />
+            </button>{/if}
+        </div>
+      {/if}
     </Panel>
   {/snippet}
-  {#if !tile || tile === "total"}
+  {#if !tile || tile === "total" || activity}
     {@render metric(
       "total",
-
-      i18n.t("stats.total"),
-      stats.total.toLocaleString(i18n.language),
-      today ? i18n.t("stats.gain", { count: today[0] + today[1] }) : `${i18n.t("stats.today")}: —`,
+      i18n.t(activity ? "stats.monthly" : "stats.total"),
+      displayedCount?.toLocaleString(i18n.language) ?? "—",
+      activity
+        ? (months.at(-1)?.name ?? "—")
+        : today
+          ? i18n.t("stats.gain", { count: today[0] + today[1] })
+          : `${i18n.t("stats.today")}: —`,
     )}
   {/if}
   {#if !tile || tile === "streak"}
     {@render metric(
       "streak",
-
       i18n.t("stats.streak"),
       duration(stats.streak),
       i18n.t("stats.record", { duration: duration(stats.best) }),
@@ -223,11 +308,14 @@
     <div class="col-span-2">
       <Panel>
         <div class="flex items-center justify-center">
-          <h2 class="text-sm font-semibold text-text-bright">{i18n.t("stats.week")}</h2>
+          <h2 class="text-xs font-medium text-muted sm:text-sm">{i18n.t("stats.week")}</h2>
         </div>
         {#if !chart}
           <p
-            class="my-1 grid min-h-20 place-content-center text-xl font-semibold text-text-bright wrap-anywhere sm:text-2xl"
+            class={[
+              "stat-value grid min-h-0 flex-1 place-content-center",
+              weeklySent > 999999 && "long-value",
+            ]}
           >
             {recordedDays ? weeklySent.toLocaleString(i18n.language) : "—"}
           </p>
@@ -247,11 +335,10 @@
               {i18n.t("dashboard.tx")}
             </span>
           </div>
-          <div class="relative mt-2 grid grid-cols-7">
+          <div class="relative grid min-h-0 flex-1 grid-cols-7">
             {#if stats.day}
               <svg
-                class="pointer-events-none absolute top-2 w-full"
-                style:height={`${weekHeight}rem`}
+                class="pointer-events-none absolute top-0 h-[calc(100%-1rem)] w-full"
                 viewBox="0 0 14 100"
                 preserveAspectRatio="none"
                 aria-hidden="true"
@@ -285,10 +372,10 @@
               <button
                 type="button"
                 class={[
-                  "flex min-w-0 flex-col items-center gap-1 rounded-lg py-2 text-xs focus-ring enabled:cursor-pointer enabled:hover:bg-accent/10 aria-[current=date]:bg-accent/15",
+                  "flex min-w-0 flex-col items-center rounded-lg text-xs leading-4 focus-ring enabled:cursor-pointer enabled:hover:bg-accent/10 ",
                   {
                     "font-semibold": index === 6,
-                    underline: index === (preview ?? selected) && !!stats.day,
+                    "bg-accent/10 text-accent": index === (preview ?? selected) && !!stats.day,
                   },
                 ]}
                 disabled={!stats.day}
@@ -317,8 +404,7 @@
                 }}
               >
                 <span
-                  class="relative flex w-full items-end justify-center"
-                  style:height={`${weekHeight}rem`}
+                  class="relative flex w-full flex-1 items-end justify-center"
                   aria-hidden="true"
                 >
                   {#if day.counts}
@@ -345,7 +431,7 @@
                   role="tooltip"
                   class="pointer-events-none absolute z-10 w-36 max-w-full -translate-x-1/2 -translate-y-full rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium shadow-md"
                   style:left={`clamp(min(50%, 4.5rem), ${((index + 0.5) * 100) / 7}%, max(50%, 100% - 4.5rem))`}
-                  style:top={`${(pointY(Math.max(...day.counts)) * weekHeight) / 100}rem`}
+                  style:top={`calc((100% - 1rem) * ${pointY(Math.max(...day.counts)) / 100})`}
                 >
                   {#each day.counts as count, direction (direction)}
                     <div class="flex flex-wrap items-center justify-between gap-x-1">
@@ -361,7 +447,7 @@
               {/if}
             {/each}
           </div>
-          <p class="mt-2 text-xs">{week[preview ?? selected].detail}</p>
+          <p class="stat-footer text-xs text-muted">{week[preview ?? selected].detail}</p>
         {/if}
       </Panel>
     </div>
@@ -369,7 +455,92 @@
   {#if !tile || tile === "last"}
     <Panel>
       <h2 class="text-xs font-medium text-muted sm:text-sm">{i18n.t("stats.last")}</h2>
-      <p class="mt-2 text-lg font-semibold text-text-bright wrap-anywhere">{lastReceived}</p>
+      <p class="receipt font-semibold text-text-bright wrap-anywhere">{lastReceived}</p>
     </Panel>
   {/if}
 </div>
+
+<style>
+  .stat-cell {
+    flex: 1;
+    min-height: 0;
+    container-type: size;
+  }
+  .stat-cell > div {
+    height: 100%;
+  }
+  .stat-cell :global(section) {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(4px, 5cqh, 16px);
+    gap: clamp(0px, 2cqh, 8px);
+  }
+  .stat-cell h2 {
+    font-weight: 600;
+    font-size: clamp(0.78rem, 6.5cqh, 1rem);
+    line-height: 1.25;
+  }
+  .point-label {
+    display: none;
+  }
+  @container (height < 180px) {
+    .graph-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+    }
+  }
+  .stat-value {
+    font-size: clamp(1.5rem, min(18cqh, 19cqw), 2.75rem);
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+    color: var(--color-text-bright);
+    overflow-wrap: anywhere;
+  }
+  .stat-value.with-chart {
+    font-size: clamp(1.125rem, 13cqh, 2.25rem);
+  }
+  .stat-value.long-value {
+    font-size: min(10cqw, 1.75rem);
+  }
+  .ring-label {
+    font-size: clamp(0.75rem, 8cqh, 1.125rem);
+  }
+  .receipt {
+    font-size: clamp(1rem, min(11cqw, 12cqh), 1.6rem);
+    line-height: 1.2;
+  }
+  .stat-footer {
+    min-height: 1rem;
+  }
+  @container (height >= 260px) {
+    .point-label {
+      display: block;
+      font-size: clamp(10px, 3cqw, 12px);
+    }
+    .graph-header {
+      margin-bottom: 0.6rem;
+    }
+    .stat-cell :global(section) {
+      padding: 1.25rem;
+      gap: 0.75rem;
+    }
+    .stat-cell .stat-footer {
+      font-size: 0.875rem;
+    }
+  }
+  @container (height < 145px) {
+    .stat-cell :global(section) {
+      padding: 5px 7px;
+      gap: 0;
+    }
+    .stat-cell :is(p, div).text-xs {
+      font-size: 11px;
+      line-height: 14px;
+    }
+  }
+</style>

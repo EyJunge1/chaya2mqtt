@@ -14,15 +14,15 @@
   import HeartStats from "./HeartStats.svelte";
 
   let { stats }: { stats: Stats } = $props();
-  const tiles = ["total", "streak", "week", "last"] as const;
+  const tiles = ["total", "streak", "week", "last", "monthly"] as const;
   type Tile = (typeof tiles)[number];
   type Widget = { id: number; tile: Tile; wide: boolean; tall?: boolean; chart: boolean };
   const key = "home.stats.v2";
   function widget(tile: Tile, id: number): Widget {
-    return { id, tile, wide: tile === "week", chart: true };
+    return { id, tile, wide: tile === "week" || tile === "monthly", chart: true };
   }
   function defaults(): Widget[] {
-    return tiles.filter((tile) => tile !== "last").map(widget);
+    return tiles.filter((tile) => tile !== "last" && tile !== "monthly").map(widget);
   }
   function load(): Widget[] {
     try {
@@ -87,7 +87,7 @@
   let preview = $state<{ id: number; size: Size } | null>(null);
   let dragged = false;
   function hasGraphSizes(item: Widget) {
-    return item.tile === "total" || item.tile === "week";
+    return item.tile === "total" || item.tile === "monthly" || item.tile === "week";
   }
   function size(item: Widget): Size {
     if (!item.wide) return 1;
@@ -147,7 +147,7 @@
   }
 </script>
 
-<div class="mx-auto max-w-lg space-y-3 text-sm">
+<div class="mx-auto max-w-lg space-y-3 text-sm @container">
   <div class="flex flex-wrap items-center justify-end gap-2">
     {#if editing}
       <button
@@ -172,35 +172,38 @@
     </button>
   </div>
   {#if editing}
-    <div class="flex flex-wrap gap-2">
+    <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
       {#each tiles as tile (tile)}
         <button
           type="button"
-          class={[action, "border border-dashed border-border px-2 text-accent"]}
+          class={[
+            action,
+            "border border-border bg-surface px-1.5 py-1 text-xs font-medium text-text-bright enabled:hover:border-accent",
+          ]}
           aria-label={`${i18n.t("home.add")}: ${label(tile)}`}
           onclick={() => add(tile)}
         >
-          <Plus size={16} />{label(tile)}
+          <Plus class="shrink-0 text-accent" size={15} />{label(tile)}
         </button>
       {/each}
     </div>
   {/if}
-  <div class="grid grid-cols-2 gap-3">
+  <div class="grid grid-cols-2 gap-3" style:grid-auto-rows="calc((100cqw - 0.75rem) / 2)">
     {#each layout as item, index (item.id)}
       <div
         data-home-tile={item.tile}
         data-index={index}
         class={[
-          "relative min-w-0 self-start rounded-xl",
+          "relative flex min-h-0 min-w-0 flex-col rounded-xl",
           displaySize(item) !== 1 && "col-span-2",
           displaySize(item) === 4 && "row-span-2",
-          editing && "bg-tab-track ring-1 ring-border",
+          editing && "bg-surface ring-1 ring-border",
           target === index && "ring-2 ring-accent",
           dragging === index && "opacity-60",
         ]}
       >
         {#if editing}
-          <div class="flex flex-wrap items-center justify-between text-muted">
+          <div class="flex items-center justify-between rounded-t-xl bg-tab-track px-1 text-muted">
             <button
               type="button"
               data-grip=""
@@ -260,12 +263,11 @@
           {stats}
           tile={item.tile}
           chart={hasGraphSizes(item) ? displaySize(item) !== 1 : item.chart}
-          tall={displaySize(item) === 4}
         />
         {#if editing}
           <button
             type="button"
-            class="focus-ring absolute right-0 bottom-0 grid size-9 touch-none cursor-nwse-resize place-items-end rounded-lg p-1 text-muted select-none hover:text-accent active:text-accent"
+            class="focus-ring absolute right-0 bottom-0 grid size-8 touch-none cursor-nwse-resize place-items-end rounded-lg p-1 text-muted select-none hover:text-accent active:text-accent"
             aria-label={`${resizeLabel(item)}: ${label(item.tile)}`}
             title={resizeLabel(item)}
             onpointerdown={(event) => {

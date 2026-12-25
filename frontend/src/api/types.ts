@@ -27,6 +27,9 @@ export interface HeartStats {
   lastRx: number;
   day: number;
   days: ([number, number] | null)[];
+  /** UTC month index since January 1970. Older firmware omits the archive. */
+  firstMonth?: number;
+  months?: ([cumulative: number, activity: number] | null)[];
 }
 
 export interface ChayaStatus {

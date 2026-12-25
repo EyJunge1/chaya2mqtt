@@ -105,7 +105,7 @@ static void saveHistory(bool flush) {
     const unsigned long now = millis();
     if (!chayaNvsWritesAllowed() || (!flush && now - s_lastHistorySaveMs < kHeartCounterSaveMinIntervalMs))
         return;
-    HeartHistory snapshot{};
+    static HeartHistory snapshot{}; // Protected by the debounce lock; keep the archive off task stacks.
     portENTER_CRITICAL(&s_heartDisplayMux);
     const uint32_t revision = s_historyRevision;
     if (revision != s_savedRevision)
@@ -131,6 +131,7 @@ void loadHeartCounter() {
     bool nvsPresent = false;
     HeartHistory history{};
     bool haveHistory = false;
+    bool migrated = false;
 
     {
         app_nvs::ScopedNvsLock lock;
@@ -141,6 +142,15 @@ void loadHeartCounter() {
             loadedSent = std::max<int32_t>(prefs.getInt(kNvsKeyChayaSentCount, 0), 0);
             haveHistory = prefs.isKey(kNvsKeyHeartHistory) && prefs.getBytesLength(kNvsKeyHeartHistory) == sizeof(history) &&
                           prefs.getBytes(kNvsKeyHeartHistory, &history, sizeof(history)) == sizeof(history);
+            if (!haveHistory && prefs.isKey(kNvsKeyHeartHistoryV1) &&
+                prefs.getBytesLength(kNvsKeyHeartHistoryV1) == sizeof(HeartHistoryV1)) {
+                HeartHistoryV1 legacy{};
+                migrated = prefs.getBytes(kNvsKeyHeartHistoryV1, &legacy, sizeof(legacy)) == sizeof(legacy);
+                if (migrated) {
+                    static_cast<HeartHistoryV1 &>(history) = legacy;
+                    haveHistory = true;
+                }
+            }
             loadBaselineFromNvs(prefs, &loadedCntBase, &loadedSntBase, &loadedRstDay);
             prefs.end();
         }
@@ -175,7 +185,7 @@ void loadHeartCounter() {
     }
     const bool newPair = history.selectPair(cfg.pairingDeviceId, cfg.partnerDeviceId);
     s_heartHistory = history;
-    s_historyRevision = (!haveHistory || newPair) ? 1U : 0U;
+    s_historyRevision = (!haveHistory || migrated || newPair) ? 1U : 0U;
     s_lastHistorySaveMs = t;
     heartCounter.store(loadedCounter, std::memory_order_relaxed);
     heartSentCounter.store(loadedSent, std::memory_order_relaxed);

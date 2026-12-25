@@ -7,6 +7,8 @@ import HomeGrid from "./HomeGrid.svelte";
 
 const stats: Stats = {
   total: 45,
+  firstMonth: 666,
+  months: [[3, 3], [7, 4], null, [12, 1], [12, 0], [40, 28], [45, 5]],
   streak: 1,
   best: 3,
   lastRx: 0,
@@ -66,22 +68,38 @@ it("shows both weekly point values on hover, focus and tap, including overlappin
   expect(screen.queryByRole("tooltip")).toBeNull();
 });
 
-it("shows daily totals on hover, focus and tap", async () => {
+it("shows cumulative UTC month snapshots across years and preserves gaps", async () => {
   setLanguage("en");
   render(HeartStats, { stats, tile: "total" });
-  const points = screen.getAllByRole("button", { name: /^Total Hearts: .*202[56]/ });
-  await fireEvent.mouseEnter(points[5]);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("Dec 31, 2025 · 9 hearts");
-  await fireEvent.mouseLeave(points[5]);
+  const point = screen.getByRole("button", { name: "Total Hearts: December 2025 · 40 hearts" });
+  expect(point).toHaveTextContent("12/25");
+  await fireEvent.mouseEnter(point);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("December 2025 · 40 hearts");
+  await fireEvent.mouseLeave(point);
   expect(screen.queryByRole("tooltip")).toBeNull();
-  await fireEvent.focus(points[2]);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("1 heart");
-  await fireEvent.click(points[1]);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("0 hearts");
-  await fireEvent.mouseEnter(points[0]);
+  await fireEvent.focus(screen.getByText("09/25").closest("button")!);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Unknown");
-  await fireEvent.keyDown(points[0], { key: "Escape" });
-  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "Older months" }));
+  expect(screen.getByText("07/25")).toBeVisible();
+  await fireEvent.click(screen.getByRole("button", { name: "Newer months" }));
+  expect(screen.getByText("01/26")).toBeVisible();
+});
+
+it("shows activity rather than cumulative snapshots in the monthly tile", async () => {
+  setLanguage("en");
+  render(HeartStats, { stats, tile: "monthly" });
+  expect(screen.getByText("5", { selector: "p" })).toBeVisible();
+  await fireEvent.click(
+    screen.getByRole("button", { name: "Monthly activity: December 2025 · 28 hearts" }),
+  );
+  expect(screen.getByRole("tooltip")).toHaveTextContent("28 hearts");
+});
+
+it("does not backfill old totals into an invented month", () => {
+  setLanguage("en");
+  render(HeartStats, { stats: { ...stats, months: [], firstMonth: 0 }, tile: "total" });
+  expect(screen.getByText("45")).toBeVisible();
+  expect(screen.getByText("No monthly history yet")).toBeVisible();
 });
 
 it("remembers independent display modes and distinguishes zero from missing data", async () => {
@@ -93,8 +111,8 @@ it("remembers independent display modes and distinguishes zero from missing data
   await fireEvent.click(button("Customize statistics"));
   expect(screen.queryByRole("button", { name: "Total Hearts: Numbers" })).toBeNull();
   await fireEvent.click(button("2×1: Total Hearts"));
-  const graph = screen.getByRole("group", { name: "Hearts per day · last 7 days" });
-  expect(graph.querySelector("path[stroke-linejoin]")?.getAttribute("d")).toContain("M11 8");
+  const graph = screen.getByRole("group", { name: "Total hearts by month" });
+  expect(graph.querySelector("path[stroke-linejoin]")?.getAttribute("d")).toContain("L11 8");
   await fireEvent.click(button("2×2: Total Hearts"));
   expect(graph.closest("[data-home-tile]")).toHaveClass("row-span-2");
   await fireEvent.click(button("2×2: Last 7 Days"));

@@ -280,6 +280,15 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       const st = getState();
       st.tx += 1;
       st.stats.total += 1;
+      const month = st.stats.months?.at(-1);
+      if (month) {
+        month[0]++;
+        month[1]++;
+      } else {
+        const now = new Date();
+        st.stats.firstMonth = (now.getUTCFullYear() - 1970) * 12 + now.getUTCMonth();
+        st.stats.months = [[st.stats.total, 1]];
+      }
       const today = st.stats.days[6];
       if (today) today[1] += 1;
       st.heartBusy = false;

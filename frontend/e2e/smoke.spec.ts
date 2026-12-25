@@ -20,6 +20,77 @@ test("app boots and navigates @smoke", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
 });
 
+test("statistics grid uses square units at all sizes", async ({ page }) => {
+  await waitForAppReady(page);
+  await page.getByRole("button", { name: "Close simulator" }).click();
+  const cells = page.locator("[data-home-tile]");
+  await expect(cells).toHaveCount(3);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const editing of [false, true]) {
+      if (editing) await page.getByRole("button", { name: "Customize statistics" }).click();
+      const [total, streak, week] = await cells.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const box = node.getBoundingClientRect();
+          const panel = node.querySelector("section")!;
+          return {
+            width: box.width,
+            height: box.height,
+            overflow: panel.scrollHeight - panel.clientHeight,
+            bottom: box.bottom - panel.getBoundingClientRect().bottom,
+          };
+        }),
+      );
+      expect(total.width).toBeCloseTo(total.height, 0);
+      expect(streak.height).toBe(total.height);
+      expect(week.height).toBe(total.height);
+      for (const cell of [total, streak, week]) {
+        expect(cell.overflow).toBeLessThanOrEqual(1);
+        expect(cell.bottom).toBeCloseTo(0, 0);
+      }
+      if (editing) {
+        const resize = page.getByRole("button", { name: "2×2: Last 7 Days" });
+        await resize.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await resize.click();
+        const large = await cells.last().boundingBox();
+        expect(large!.height).toBeCloseTo(week.width, 0);
+        await page.getByRole("button", { name: "Reset layout" }).click();
+        await page.getByRole("button", { name: "Done" }).click();
+      }
+    }
+  }
+});
+
+test("all statistics sizes fit on narrow screens and survive reload", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await waitForAppReady(page);
+  await page.getByRole("button", { name: "Close simulator" }).click();
+  await page.getByRole("button", { name: "Customize statistics" }).click();
+  for (const name of ["Monthly activity", "Last heart received"]) {
+    await page.getByRole("button", { name: `Add: ${name}` }).click();
+  }
+  const cells = page.locator("[data-home-tile]");
+  await expect(cells).toHaveCount(5);
+  for (const cell of await cells.all()) {
+    const kind = await cell.getAttribute("data-home-tile");
+    const sizes = kind === "last" || kind === "streak" ? 2 : 3;
+    for (let i = 0; i < sizes; i++) {
+      const handle = cell.locator(":scope > button");
+      await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await handle.click();
+      const metrics = await cell.evaluate((el) => {
+        const panel = el.querySelector("section")!;
+        return [panel.scrollHeight - panel.clientHeight, panel.scrollWidth - panel.clientWidth];
+      });
+      expect(Math.max(...metrics), `${kind} at size ${i}`).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.reload();
+  await expect(cells).toHaveCount(5);
+  await expect(page.getByRole("group", { name: "Monthly activity" })).toBeVisible();
+});
+
 test("desktop sidebar keeps icons aligned and collapses the settings gap", async ({ page }) => {
   await waitForAppReady(page);
   const sidebar = page.locator("#desktop-sidebar");

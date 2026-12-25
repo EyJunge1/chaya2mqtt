@@ -63,6 +63,9 @@ it("preserves valid heart history and ignores invalid or legacy history", () => 
     days: [null, null, null, null, null, [2, 3], [1, 1]],
   };
   expect(parseChayaStatus({ stats }).stats).toEqual(stats);
+  const archive = { ...stats, firstMonth: 670, months: [[12, 3], null, [17, 0]] };
+  expect(parseChayaStatus({ stats: archive }).stats).toEqual(archive);
+  expect(parseChayaStatus({ stats: { ...archive, months: [[1, -1]] } }).stats).toBeUndefined();
   expect(parseChayaStatus({ rx: 4 }).stats).toBeUndefined();
   expect(parseChayaStatus({ stats: { ...stats, days: [] } }).stats).toBeUndefined();
   expect(

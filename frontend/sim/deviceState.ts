@@ -382,6 +382,15 @@ export function createInitialState(scenario: MockScenario = "sta-connected"): Mo
     deviceId,
     stats: {
       total: 1284,
+      firstMonth: (new Date().getUTCFullYear() - 1970) * 12 + new Date().getUTCMonth() - 5,
+      months: [
+        [120, 120],
+        [360, 240],
+        [520, 160],
+        [820, 300],
+        [1030, 210],
+        [1284, 254],
+      ],
       day: Math.floor(Date.now() / 86400000),
       streak: 3,
       best: 24,
@@ -928,6 +937,8 @@ export function emit(event: string, data: unknown): void {
 
 export function clearHeartStats(target: MockState) {
   target.stats = {
+    firstMonth: 0,
+    months: [],
     total: 0,
     streak: 0,
     best: 0,
