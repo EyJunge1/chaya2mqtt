@@ -2,13 +2,33 @@
 
 #include "admin_routes_api_internal.hpp"
 
+#include "heart/counter.hpp"
 #include "mqtt/mqtt.hpp"
 
 #include <ESPAsyncWebServer.h>
 
-void fillChayaJson(JsonObject obj, int rx, int tx, bool connected, bool configured, bool paired) {
-    obj["rx"] = rx;
-    obj["tx"] = tx;
+void fillChayaJson(JsonObject obj, const HeartSnapshot &snap, bool connected, bool configured, bool paired) {
+    obj["rx"] = snap.rx;
+    obj["tx"] = snap.tx;
+    const auto &history = snap.history;
+    auto stats = obj["stats"].to<JsonObject>();
+    stats["total"] = history.total;
+    stats["day"] = snap.today;
+    stats["lastRx"] = history.lastRx;
+    stats["streak"] = history.streak(snap.today);
+    stats["best"] = history.best;
+    auto days = stats["days"].to<JsonArray>();
+    for (uint32_t i = 0; i < 7U; ++i) {
+        const uint32_t day = snap.today ? snap.today - 6U + i : 0U;
+        const auto &slot = history.days[day % history.days.size()];
+        if (!day || slot.day != day) {
+            days.add(nullptr);
+        } else {
+            auto counts = days.add<JsonArray>();
+            counts.add(slot.rx);
+            counts.add(slot.tx);
+        }
+    }
     obj["connected"] = connected;
     obj["configured"] = configured;
     obj["paired"] = paired;

@@ -80,6 +80,10 @@
   const SCAN_POLL_MS = 500;
   const SCAN_POLL_MAX_MS = 90_000;
 
+  function isSelected(network: string): boolean {
+    return ssid !== "" && ssid === network;
+  }
+
   async function pollScan(seq: number): Promise<boolean> {
     const deadline = Date.now() + SCAN_POLL_MAX_MS;
     for (;;) {
@@ -323,17 +327,18 @@
       {:else}
         <div class="ui-reveal space-y-2">
           {#each aps as ap, index (`${ap.ssid}-${ap.rssi}-${index}`)}
-            {@const selected = ssid !== "" && ssid === ap.ssid}
             <button
               type="button"
-              aria-pressed={selected}
+              aria-pressed={isSelected(ap.ssid)}
               onclick={() => {
                 if (ssid !== ap.ssid || ap.open) password = "";
                 ssid = ap.ssid;
                 pickedOpen = ap.open;
                 ssidDirty = true;
               }}
-              class="flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left {selected
+              class="flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left {isSelected(
+                ap.ssid,
+              )
                 ? 'rounded-lg border border-accent bg-accent/15 shadow-xs transition control-focus'
                 : 'outline-control'}"
             >

@@ -13,6 +13,7 @@
   import type { ChayaStatus, DeviceInfo, OtaStatus, WifiStatus } from "../api/types.ts";
   import Alert from "../components/Alert.svelte";
   import Badge from "../components/Badge.svelte";
+  import HeartStats from "../components/HeartStats.svelte";
   import LinkButton from "../components/LinkButton.svelte";
 
   import Link from "../components/Link.svelte";
@@ -279,6 +280,9 @@
         </PrimaryButton>
       </div>
     </section>
+    {#if chaya.stats}
+      <HeartStats stats={chaya.stats} />
+    {/if}
   </div>
 {/if}
 

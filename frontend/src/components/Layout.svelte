@@ -108,11 +108,9 @@
     );
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(paint) : null;
     observer?.observe(list);
-    return {
-      destroy: () => {
-        controller.abort();
-        observer?.disconnect();
-      },
+    return () => {
+      controller.abort();
+      observer?.disconnect();
     };
   }
 
@@ -211,8 +209,10 @@
           <Heart size={18} fill="currentColor" />
         </span>
         <span
-          class="sidebar-label ms-4 shrink-0 whitespace-nowrap text-[0.9375rem] font-semibold text-text-bright"
-          class:label-hidden={collapsed}
+          class={[
+            "sidebar-label ms-4 shrink-0 whitespace-nowrap text-[0.9375rem] font-semibold text-text-bright",
+            { "label-hidden": collapsed },
+          ]}
           aria-hidden={collapsed}
         >
           {i18n.t("app.title")}
@@ -371,7 +371,7 @@
     class="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))]"
     aria-label={i18n.t("nav.main")}
   >
-    <div class="relative flex flex-col gap-0.5" use:followSidebarLinks>
+    <div class="relative flex flex-col gap-0.5" {@attach followSidebarLinks}>
       <span class="sidebar-highlight" data-visible="false" aria-hidden="true"></span>
       {@render NavItemLink(homeItem, updateAvailable, iconOnly, onSelect)}
       <div
@@ -380,9 +380,11 @@
         class="mt-5 space-y-0.5 md:mt-[1.375rem]"
       >
         <h2
-          class="sidebar-label overflow-hidden whitespace-nowrap px-2.5 pb-1 text-xs font-semibold text-muted md:px-3"
-          class:label-hidden={iconOnly}
-          aria-hidden={iconOnly}
+          class={[
+            "sidebar-label overflow-hidden whitespace-nowrap px-2.5 pb-1 text-xs font-semibold text-muted md:px-3",
+            { "label-hidden": iconOnly },
+          ]}
+          inert={iconOnly}
         >
           {i18n.t("nav.settings")}
         </h2>
@@ -400,36 +402,39 @@
   iconOnly: boolean,
   onSelect?: () => void,
 )}
-  {@const Icon = item.icon}
-  {@const label = i18n.t(item.labelKey)}
-  {@const showDot = itemUpdateAvailable && item.to === "/update"}
-  {@const active = router.pathname === item.to}
-  <Link
-    href={item.to}
-    end
-    title={label}
-    aria-label={showDot ? `${label} (${i18n.t("dashboard.update-available-title")})` : label}
-    class={navClass(active)}
-    onclick={onSelect}
-  >
-    <span class="relative inline-flex shrink-0">
-      <Icon size={16} aria-hidden="true" />
-      {#if showDot && iconOnly}
-        <span class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning" aria-hidden="true"
-        ></span>
-      {/if}
-    </span>
-    <span
-      class="sidebar-label ms-3 flex shrink-0 items-center gap-2 whitespace-nowrap"
-      class:label-hidden={iconOnly}
-      aria-hidden={iconOnly}
+  {@render link(i18n.t(item.labelKey), itemUpdateAvailable && item.to === "/update")}
+  {#snippet link(label: string, showDot: boolean)}
+    <Link
+      href={item.to}
+      end
+      title={label}
+      aria-label={showDot ? `${label} (${i18n.t("dashboard.update-available-title")})` : label}
+      class={navClass(router.pathname === item.to)}
+      onclick={onSelect}
     >
-      <span class="truncate">{label}</span>
-      {#if showDot}
-        <span class="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
-      {/if}
-    </span>
-  </Link>
+      <span class="relative inline-flex shrink-0">
+        <item.icon size={16} aria-hidden="true" />
+        {#if showDot && iconOnly}
+          <span
+            class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-warning"
+            aria-hidden="true"
+          ></span>
+        {/if}
+      </span>
+      <span
+        class={[
+          "sidebar-label ms-3 flex shrink-0 items-center gap-2 whitespace-nowrap",
+          { "label-hidden": iconOnly },
+        ]}
+        aria-hidden={iconOnly}
+      >
+        <span class="truncate">{label}</span>
+        {#if showDot}
+          <span class="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
+        {/if}
+      </span>
+    </Link>
+  {/snippet}
 {/snippet}
 
 <style>

@@ -80,7 +80,7 @@ static void requestHeartContentRedraw() {
     (void)displayRequest(DisplayMsg::Cmd::DrawHeart, DisplayRequestMode::Content, 0U);
 }
 
-static void handlePartnerCounterPayload(const char *payload, unsigned int length) {
+static void handlePartnerCounterPayload(const char *payload, unsigned int length, bool retained) {
     long parsed = 0;
     if (!mqttParseCounterPayload(payload, length, &parsed)) {
         ESP_LOGD(TAG, "Invalid counter payload (len=%u)", length);
@@ -88,13 +88,13 @@ static void handlePartnerCounterPayload(const char *payload, unsigned int length
     }
 
     const int newCounter = static_cast<int>(parsed);
-    if (heartCounterStoreFromRemote(newCounter)) {
+    if (heartCounterStoreFromRemote(newCounter, retained)) {
         ESP_LOGI(TAG, "Heart counter from MQTT (remote): %d", newCounter);
         requestHeartContentRedraw();
     }
 }
 
-static void handleOwnCounterPayload(const char *payload, unsigned int length) {
+static void handleOwnCounterPayload(const char *payload, unsigned int length, bool retained) {
     long parsed = 0;
     if (!mqttParseCounterPayload(payload, length, &parsed)) {
         ESP_LOGD(TAG, "Invalid own-topic counter payload (len=%u)", length);
@@ -113,7 +113,7 @@ static void handleOwnCounterPayload(const char *payload, unsigned int length) {
     }
 
     ESP_LOGI(TAG, "Heart counter from MQTT (own pairing): %d", newCounter);
-    if (heartSentCounterStoreFromRemoteIfGreater(newCounter)) {
+    if (heartSentCounterStoreFromRemoteIfGreater(newCounter, retained)) {
         requestHeartContentRedraw();
     }
 }
@@ -179,9 +179,9 @@ static bool feedFragmentedPayload(esp_mqtt_event_handle_t ev) {
     }
     ESP_LOGV(TAG, "MQTT fragment: complete %" PRIu32 " bytes", completeLength);
     if (s_fragTopicKind == MqttHeartTopicKind::Own) {
-        handleOwnCounterPayload(completePayload, completeLength);
+        handleOwnCounterPayload(completePayload, completeLength, ev->retain != 0);
     } else if (s_fragTopicKind == MqttHeartTopicKind::Partner) {
-        handlePartnerCounterPayload(completePayload, completeLength);
+        handlePartnerCounterPayload(completePayload, completeLength, ev->retain != 0);
     }
     return true;
 }

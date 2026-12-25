@@ -5,6 +5,7 @@
 #include "config/nvs_blob_load_pure.hpp"
 #include "config/nvs_utils.hpp"
 #include "constants.hpp"
+#include "mqtt/config.hpp"
 #include "util/time_helpers.hpp"
 
 #include "util/log_tag.hpp"
@@ -96,6 +97,30 @@ void counterSuspendNvsSavesForFactoryReset() { g_chayaNvsWritesSuspended.store(t
 
 void counterResumeNvsSavesAfterFactoryResetAbort() { g_chayaNvsWritesSuspended.store(false, std::memory_order_release); }
 
+static uint32_t s_savedRevision = 0;
+static unsigned long s_lastHistorySaveMs = 0;
+
+// Called under the same debounce lock as RX and TX. Never hold the display mux during flash I/O.
+static void saveHistory(bool flush) {
+    const unsigned long now = millis();
+    if (!chayaNvsWritesAllowed() || (!flush && now - s_lastHistorySaveMs < kHeartCounterSaveMinIntervalMs))
+        return;
+    HeartHistory snapshot{};
+    portENTER_CRITICAL(&s_heartDisplayMux);
+    const uint32_t revision = s_historyRevision;
+    if (revision != s_savedRevision)
+        snapshot = s_heartHistory;
+    portEXIT_CRITICAL(&s_heartDisplayMux);
+    if (revision == s_savedRevision)
+        return;
+    s_lastHistorySaveMs = now;
+    if (app_nvs::writeBytes(kNvsNsChaya, kNvsKeyHeartHistory, &snapshot, sizeof(snapshot))) {
+        s_savedRevision = revision;
+    } else {
+        ESP_LOGE(TAG, "NVS chaya: write history failed");
+    }
+}
+
 void loadHeartCounter() {
     const unsigned long t = millis();
     int32_t loadedCounter = 0;
@@ -104,6 +129,8 @@ void loadHeartCounter() {
     int32_t loadedSntBase = 0;
     uint32_t loadedRstDay = UINT32_MAX;
     bool nvsPresent = false;
+    HeartHistory history{};
+    bool haveHistory = false;
 
     {
         app_nvs::ScopedNvsLock lock;
@@ -112,6 +139,8 @@ void loadHeartCounter() {
             nvsPresent = true;
             loadedCounter = std::max<int32_t>(prefs.getInt(kNvsKeyChayaCounter, 0), 0);
             loadedSent = std::max<int32_t>(prefs.getInt(kNvsKeyChayaSentCount, 0), 0);
+            haveHistory = prefs.isKey(kNvsKeyHeartHistory) && prefs.getBytesLength(kNvsKeyHeartHistory) == sizeof(history) &&
+                          prefs.getBytes(kNvsKeyHeartHistory, &history, sizeof(history)) == sizeof(history);
             loadBaselineFromNvs(prefs, &loadedCntBase, &loadedSntBase, &loadedRstDay);
             prefs.end();
         }
@@ -132,6 +161,22 @@ void loadHeartCounter() {
                  loadedSent, loadedCntBase, loadedSntBase, loadedRstDay);
     }
 
+    MqttConfig cfg{};
+    mqttCfgSnapshot(&cfg);
+    if (!haveHistory) {
+        history = {};
+        history.selectPair(cfg.pairingDeviceId, cfg.partnerDeviceId);
+        // Migrate absolute counters once; the display baselines may already have rolled over.
+        if (cfg.partnerDeviceId[0]) {
+            history.rawRx = static_cast<uint32_t>(loadedCounter);
+            history.rawTx = static_cast<uint32_t>(loadedSent);
+            history.total = history.rawRx + history.rawTx;
+        }
+    }
+    const bool newPair = history.selectPair(cfg.pairingDeviceId, cfg.partnerDeviceId);
+    s_heartHistory = history;
+    s_historyRevision = (!haveHistory || newPair) ? 1U : 0U;
+    s_lastHistorySaveMs = t;
     heartCounter.store(loadedCounter, std::memory_order_relaxed);
     heartSentCounter.store(loadedSent, std::memory_order_relaxed);
     counterBaseline.store(std::max<int32_t>(loadedCntBase, 0), std::memory_order_relaxed);
@@ -148,6 +193,7 @@ void maybeSaveAllHeartCounters() {
     if (!heartDebounceLockTimed(1000U)) {
         return;
     }
+    saveHistory(false);
     s_rxCounter.maybeSave();
     s_txCounter.maybeSave();
     heartDebounceUnlock();
@@ -163,6 +209,7 @@ void maybeSaveHeartSentCounter() {
 
 void flushAllHeartCountersIfDirty() {
     heartDebounceLock();
+    saveHistory(true);
     s_rxCounter.flushIfDirty();
     s_txCounter.flushIfDirty();
     heartDebounceUnlock();

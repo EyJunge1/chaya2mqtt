@@ -34,6 +34,11 @@ Flash key-value store. Namespaces and key names:
 | --- | --- |
 | `counter` | Absolute RX |
 | `sentCount` | Absolute TX |
-| `baseBlob` | Baselines when UI hits `999+` cap |
+| `baseBlob` | Display baselines for periodic and cap resets |
+| `historyV1` | Pair identities, raw checkpoints, combined total, last receipt, current and best streak, seven UTC day slots |
+
+Home statistics start with the stored absolute RX and TX counts on upgrade; there is no retrospective daily history. Changing either pairing ID clears the statistics. A factory reset removes the whole namespace. Like the counters, history writes are debounced for 30 seconds and flushed on orderly shutdown.
+
+A mutual day requires at least one sent and one received heart. Today's unfinished day does not break yesterday's streak. Only live increments observed with a synchronized clock populate day slots. Missing days stay unknown. Retained MQTT snapshots can reconcile the total against a known checkpoint, but never create dated activity or refresh the last receipt. The first retained value for a new pairing establishes its baseline.
 
 Wipe: [FACTORY_RESET.md](FACTORY_RESET.md). Identity: [IDENTITY.md](IDENTITY.md).

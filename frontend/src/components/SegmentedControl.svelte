@@ -91,18 +91,19 @@
   onkeydown={onKeydown}
 >
   {#each options as option (option.value)}
-    {@const active = value === option.value}
     <button
       type="button"
       role="radio"
-      aria-checked={active}
-      tabindex={active ? 0 : -1}
+      aria-checked={value === option.value}
+      tabindex={value === option.value ? 0 : -1}
       data-testid={option.testId}
       onclick={() => onChange(option.value)}
       class={cn(
         "rounded-md py-2 leading-none font-normal transition-colors focus-ring",
         compact ? "px-1.5 text-xs" : "px-3 text-sm",
-        active ? "bg-tab-active text-text-bright" : "text-muted hover:text-text-bright",
+        value === option.value
+          ? "bg-tab-active text-text-bright"
+          : "text-muted hover:text-text-bright",
       )}
     >
       {option.label}

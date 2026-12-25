@@ -48,6 +48,7 @@ AsyncAuthorizationMiddleware s_sseConnectGate([](AsyncWebServerRequest *) { retu
 std::atomic<bool> s_loggedFirstSseClient{false};
 
 bool s_haveLastChaya = false;
+uint32_t s_lastHistoryRevision = 0;
 int s_lastRx = 0;
 int s_lastTx = 0;
 bool s_lastMqttConn = false;
@@ -80,9 +81,10 @@ static void onEsConnect(AsyncEventSourceClient *) {
     sseMarkDirty(kSseAll);
 }
 
-static size_t buildChayaPayload(int rx, int tx, bool connected, bool configured, bool paired, char *buf, size_t bufLen) {
+static size_t buildChayaPayload(const HeartSnapshot &snap, bool connected, bool configured, bool paired, char *buf,
+                                size_t bufLen) {
     JsonDocument doc;
-    fillChayaJson(doc.to<JsonObject>(), rx, tx, connected, configured, paired);
+    fillChayaJson(doc.to<JsonObject>(), snap, connected, configured, paired);
     return webSerializeJson(doc, buf, bufLen);
 }
 
@@ -167,8 +169,7 @@ void webEventsTick() {
     const bool wantOta = (workBits & kSseOta) != 0U;
     const bool wantDevice = (workBits & kSseDevice) != 0U;
 
-    int rx = 0;
-    int tx = 0;
+    HeartSnapshot snap{};
     bool mqttLineOk = false;
     bool mqttPageRelevant = false;
     bool mqttPaired = false;
@@ -178,7 +179,7 @@ void webEventsTick() {
         mqttPaired = mqttCfgIsPaired();
     }
     if (wantChaya) {
-        heartCounterFillChayaDeltas(&rx, &tx);
+        heartSnapshot(snap);
     }
 
     WifiStaNetFields wifi{};
@@ -209,8 +210,9 @@ void webEventsTick() {
     bool deviceDirty = (forced & kSseDevice) != 0U;
     portENTER_CRITICAL(&s_esCacheMux);
     if (wantChaya) {
-        chayaDirty = (forced & kSseChaya) != 0U || !s_haveLastChaya || s_lastRx != rx || s_lastTx != tx ||
-                     s_lastMqttConn != mqttLineOk || s_lastMqttConfigured != mqttPageRelevant || s_lastMqttPaired != mqttPaired;
+        chayaDirty = (forced & kSseChaya) != 0U || !s_haveLastChaya || s_lastRx != snap.rx || s_lastTx != snap.tx ||
+                     s_lastHistoryRevision != snap.revision || s_lastMqttConn != mqttLineOk ||
+                     s_lastMqttConfigured != mqttPageRelevant || s_lastMqttPaired != mqttPaired;
     }
     if (wantWifi) {
         wifiDirty = (forced & kSseWifi) != 0U || keepalive || !s_haveLastWifi || s_lastWifiConnected != wifi.connected ||
@@ -243,12 +245,13 @@ void webEventsTick() {
     char buf[640];
 
     if (chayaDirty) {
-        const size_t n = buildChayaPayload(rx, tx, mqttLineOk, mqttPageRelevant, mqttPaired, buf, sizeof(buf));
+        const size_t n = buildChayaPayload(snap, mqttLineOk, mqttPageRelevant, mqttPaired, buf, sizeof(buf));
         if (sseSendEvent("chaya", buf, n, sizeof(buf))) {
             portENTER_CRITICAL(&s_esCacheMux);
             s_haveLastChaya = true;
-            s_lastRx = rx;
-            s_lastTx = tx;
+            s_lastHistoryRevision = snap.revision;
+            s_lastRx = snap.rx;
+            s_lastTx = snap.tx;
             s_lastMqttConn = mqttLineOk;
             s_lastMqttConfigured = mqttPageRelevant;
             s_lastMqttPaired = mqttPaired;

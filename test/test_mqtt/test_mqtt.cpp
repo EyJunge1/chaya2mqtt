@@ -2,6 +2,7 @@
 #include <unity.h>
 
 #include "constants.hpp"
+#include "heart/history.hpp"
 #include "identity/device_identity.hpp"
 #include "identity/device_identity_pure.hpp"
 #include "mqtt/backoff.hpp"
@@ -464,8 +465,73 @@ void test_publish_ack_timeout_gen0() {
     TEST_ASSERT_FALSE(mqttPublishAckTimeoutDue(mqttPublishAckIsPending(state), true, 0UL, 5000UL, 5000UL));
 }
 
+void test_heart_history_tracks_mutual_days() {
+    HeartHistory history{};
+    uint32_t rx = 0;
+    history.selectPair("", "abcdef");
+    uint32_t tx = 0;
+    const uint32_t first = 21000U;
+    for (uint32_t day = first; day < first + 9; ++day) {
+        history.update(false, ++tx, day * 86400U, false);
+        history.update(true, ++rx, day * 86400U + 1U, false);
+        history.update(true, ++rx, day * 86400U + 2U, false);
+    }
+    TEST_ASSERT_EQUAL_UINT32(27, history.total);
+    TEST_ASSERT_EQUAL_UINT32(9, history.streak(first + 8));
+    TEST_ASSERT_EQUAL_UINT32(9, history.streak(first + 9));
+    TEST_ASSERT_EQUAL_UINT32(2, history.days[first % 7].rx);
+    TEST_ASSERT_EQUAL_UINT32(first + 7, history.days[first % 7].day);
+    history.update(false, ++tx, (first + 9) * 86400U, false);
+    TEST_ASSERT_EQUAL_UINT32(0, history.streak(first + 10));
+    history.update(true, ++rx, (first + 10) * 86400U, false);
+    history.update(false, ++tx, (first + 10) * 86400U, false);
+    TEST_ASSERT_EQUAL_UINT32(1, history.streak(first + 10));
+    TEST_ASSERT_EQUAL_UINT32(9, history.best);
+}
+
+void test_heart_history_clock_and_pairing() {
+    HeartHistory history{};
+    uint32_t rx = 0;
+    history.update(true, ++rx, 1800000000U, false);
+    TEST_ASSERT_EQUAL_UINT32(0, history.total);
+    history.selectPair("", "aabbcc");
+    history.update(true, ++rx, 0, false);
+    TEST_ASSERT_EQUAL_UINT32(1, history.total);
+    TEST_ASSERT_EQUAL_UINT32(0, history.lastRx);
+    TEST_ASSERT_TRUE(history.observeDay(21000));
+    history.update(true, ++rx, 21000U * 86400U, false);
+    TEST_ASSERT_FALSE(history.observeDay(21000));
+    TEST_ASSERT_FALSE(history.selectPair("", "aabbcc"));
+    TEST_ASSERT_EQUAL_UINT32(2, history.total);
+    TEST_ASSERT_EQUAL_UINT32(21000U * 86400U, history.lastRx);
+    TEST_ASSERT_TRUE(history.selectPair("", "123456"));
+    TEST_ASSERT_EQUAL_UINT32(0, history.total);
+    TEST_ASSERT_EQUAL_UINT32(0, history.lastRx);
+    TEST_ASSERT_EQUAL_UINT32(0, history.days[0].day);
+}
+
+void test_heart_history_offline_resync() {
+    HeartHistory history{};
+    history.selectPair("", "abcdef");
+    const uint32_t now = 21000U * 86400U;
+    history.update(true, 50, now, true);
+    TEST_ASSERT_EQUAL_UINT32(0, history.total);
+    history.update(true, 51, now, false);
+    HeartHistory restored = history;
+    restored.update(true, 56, now + 86400U, true);
+    restored.update(true, 56, now + 86400U, false);
+    TEST_ASSERT_EQUAL_UINT32(6, restored.total);
+    TEST_ASSERT_EQUAL_UINT32(now, restored.lastRx);
+    TEST_ASSERT_EQUAL_UINT32(0, restored.days[1].rx);
+    restored.update(true, 0, now + 86400U, false);
+    TEST_ASSERT_EQUAL_UINT32(6, restored.total);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_heart_history_tracks_mutual_days);
+    RUN_TEST(test_heart_history_clock_and_pairing);
+    RUN_TEST(test_heart_history_offline_resync);
     RUN_TEST(test_mqtt_topic_syntax);
     RUN_TEST(test_mqtt_server_syntax);
     RUN_TEST(test_mqtt_username_syntax);

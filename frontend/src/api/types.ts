@@ -20,7 +20,17 @@ export interface DeviceBatteryEvent {
   batteryPct: number;
 }
 
+export interface HeartStats {
+  total: number;
+  streak: number;
+  best: number;
+  lastRx: number;
+  day: number;
+  days: ([number, number] | null)[];
+}
+
 export interface ChayaStatus {
+  stats?: HeartStats;
   rx: number;
   tx: number;
   connected: boolean;

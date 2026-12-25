@@ -96,6 +96,7 @@ static void appTaskFn(void *) {
         webAdminLoop();
 
         if (!configIsApMode()) {
+            heartCheckDay();
             maybePeriodicallyResetCounters();
             maybeResetDisplayBaselinesWhenCapped();
         }

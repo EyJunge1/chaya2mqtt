@@ -7,6 +7,7 @@
 #include "async/sse_dirty.hpp"
 #include "config/nvs_keys.hpp"
 #include "config/nvs_utils.hpp"
+#include "heart/counter.hpp"
 #include "identity/device_identity.hpp"
 
 #include "util/log_tag.hpp"
@@ -195,6 +196,7 @@ bool mqttCfgStorePendingTimed(const MqttConfig *pending, uint32_t timeoutMs) {
 void mqttCfgApplyPendingToActive() {
     mqttCfgLock();
     mqttCfg = s_mqttPendingCfg;
+    heartSelectPair(mqttCfg.pairingDeviceId, mqttCfg.partnerDeviceId);
     mqttCfgRefreshFlagsLocked();
     mqttCfgUnlock();
     mqttCfgMarkDirty();

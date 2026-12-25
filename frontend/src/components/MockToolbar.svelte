@@ -405,16 +405,14 @@
             {#if openSections[group.title]}
               <div class="ml-2 mt-1" role="group">
                 {#each group.items as scenario, index (scenario.id)}
-                  {@const isLast = index === group.items.length - 1}
-                  {@const active = activeScenario === scenario.id}
                   <div class="relative pl-3">
-                    {@render treeLines(isLast)}
+                    {@render treeLines(index === group.items.length - 1)}
                     <button
                       type="button"
                       disabled={busy}
                       class={cn(
                         "block w-full rounded-md px-2 py-1.5 text-left disabled:opacity-50",
-                        active
+                        activeScenario === scenario.id
                           ? cn(ACTIVE_ACCENT, "font-semibold")
                           : cn("text-muted", HOVER_SURFACE),
                       )}

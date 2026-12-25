@@ -81,10 +81,9 @@ void handleApiBootstrapGet(AsyncWebServerRequest *req) {
     if (!configIsApMode()) {
         const bool mqttConn = mqttIsConnected();
         const bool mqttConfigured = mqttCfgIsBrokerConfigured();
-        int chayaRx = 0;
-        int chayaTx = 0;
-        heartCounterFillChayaDeltas(&chayaRx, &chayaTx);
-        fillChayaJson(doc["chaya"].to<JsonObject>(), chayaRx, chayaTx, mqttConn, mqttConfigured, mqttCfgIsPaired());
+        HeartSnapshot snap{};
+        heartSnapshot(snap);
+        fillChayaJson(doc["chaya"].to<JsonObject>(), snap, mqttConn, mqttConfigured, mqttCfgIsPaired());
         fillMqttStatusJson(doc["mqtt"].to<JsonObject>(), mqttPageConn(mqttConfigured, mqttConn));
         otaFillStatusJson(doc["update"].to<JsonObject>());
         fillSettingsJson(doc["settings"].to<JsonObject>());

@@ -26,6 +26,7 @@ constexpr const char kNvsKeyCfgSndToneBlob[] = "snd_tB";
 constexpr const char kNvsKeyCfgUpdDay[] = "upd_day";
 constexpr const char kNvsKeyCfgUpdChan[] = "upd_chan";
 
+constexpr const char kNvsKeyHeartHistory[] = "historyV1";
 constexpr const char kNvsKeyChayaCounter[] = "counter";
 constexpr const char kNvsKeyChayaSentCount[] = "sentCount";
 constexpr const char kNvsKeyChayaBaselineBlob[] = "baseBlob";

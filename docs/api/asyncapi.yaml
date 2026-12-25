@@ -119,6 +119,28 @@ components:
       type: object
       required: [rx, tx, connected, configured, paired]
       properties:
+        stats:
+          type: object
+          description: Per-pair heart activity, independent of the display reset period.
+          required: [total, day, streak, best, lastRx, days]
+          properties:
+            total: { type: integer, minimum: 0, description: Combined received and sent hearts }
+            day: { type: integer, minimum: 0, description: UTC day since Unix epoch or zero before clock sync }
+            streak: { type: integer, minimum: 0, description: Mutual days ending today or yesterday }
+            best: { type: integer, minimum: 0, description: Longest mutual streak in days }
+            lastRx: { type: integer, minimum: 0, description: Last live receipt in Unix seconds or zero when unknown }
+            days:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: Oldest to today. Each entry is [received, sent] or null for unknown days.
+              items:
+                oneOf:
+                  - type: "null"
+                  - type: array
+                    minItems: 2
+                    maxItems: 2
+                    items: { type: integer, minimum: 0 }
         rx:
           type: integer
           description: Received hearts since last reset
