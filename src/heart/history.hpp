@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+s#include <string_view>
 
 struct HeartDay {
     uint32_t day{};
@@ -39,24 +40,24 @@ struct HeartHistory : HeartHistoryV1 {
     uint32_t latestMonth{}; // Zero-based UTC months since January 1970.
     uint32_t monthCount{};
 
-    static auto monthOf(uint32_t day) -> uint32_t {
+    [[nodiscard]] static auto monthOf(uint32_t day) -> uint32_t {
         using namespace std::chrono;
         const year_month_day date{sys_days{std::chrono::days{day}}};
         return static_cast<uint32_t>(static_cast<int>(date.year()) - 1970) * 12U + static_cast<unsigned>(date.month()) - 1U;
     }
 
-    bool selectPair(const char *local, const char *remote) {
+    auto selectPair(const char *local, const char *remote) -> bool {
         if (strncmp(own, local, sizeof(own)) == 0 && strncmp(partner, remote, sizeof(partner)) == 0)
             return false;
         *this = {};
-        memcpy(own, local, strnlen(local, sizeof(own) - 1));
-        memcpy(partner, remote, strnlen(remote, sizeof(partner) - 1));
+        std::string_view{local}.copy(own, sizeof(own) - 1);
+        std::string_view{remote}.copy(partner, sizeof(partner) - 1);
         return true;
     }
 
-    auto streak(uint32_t today) const -> uint32_t { return today >= lastMutualDay && today - lastMutualDay <= 1U ? run : 0U; }
+    [[nodiscard]] auto streak(uint32_t today) const -> uint32_t { return today >= lastMutualDay && today - lastMutualDay <= 1U ? run : 0U; }
 
-    bool observeDay(uint32_t day) {
+    auto observeDay(uint32_t day) -> bool {
         if (!day || !partner[0])
             return false;
         auto &slot = days[day % days.size()];
