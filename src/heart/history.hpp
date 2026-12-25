@@ -7,7 +7,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
-s#include <string_view>
+#include <string_view>
 
 struct HeartDay {
     uint32_t day{};
@@ -55,7 +55,9 @@ struct HeartHistory : HeartHistoryV1 {
         return true;
     }
 
-    [[nodiscard]] auto streak(uint32_t today) const -> uint32_t { return today >= lastMutualDay && today - lastMutualDay <= 1U ? run : 0U; }
+    [[nodiscard]] auto streak(uint32_t today) const -> uint32_t {
+        return today >= lastMutualDay && today - lastMutualDay <= 1U ? run : 0U;
+    }
 
     auto observeDay(uint32_t day) -> bool {
         if (!day || !partner[0])
