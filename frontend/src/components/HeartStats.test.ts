@@ -15,6 +15,7 @@ const stats: Stats = {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   setLanguage("en");
 });
@@ -22,7 +23,7 @@ afterEach(() => {
 it("previews UTC history and keeps the selected day after hover", async () => {
   setLanguage("en");
   render(HeartStats, { stats });
-  const days = screen.getAllByRole("button");
+  const days = screen.getAllByRole("button", { name: /^(Dec|Jan).*202[56]/ });
   expect(days).toHaveLength(7);
   expect(screen.getByText("+5 today")).toBeTruthy();
   expect(screen.getByText("Jan 1, 2026 · Received: 2 · Sent: 3")).toBeTruthy();
@@ -35,6 +36,44 @@ it("previews UTC history and keeps the selected day after hover", async () => {
   expect(screen.getByText("Dec 29, 2025 · Received: 0 · Sent: 2")).toBeTruthy();
 });
 
+it("shows daily totals on hover, focus and tap", async () => {
+  setLanguage("en");
+  render(HeartStats, { stats, tile: "total" });
+  const bars = screen.getAllByRole("button", { name: /^Total Hearts: .*202[56]/ });
+  await fireEvent.mouseEnter(bars[5]);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Dec 31, 2025 · 9 hearts");
+  await fireEvent.mouseLeave(bars[5]);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.focus(bars[2]);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("1 heart");
+  await fireEvent.click(bars[1]);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("0 hearts");
+  await fireEvent.mouseEnter(bars[0]);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Unknown");
+  await fireEvent.keyDown(bars[0], { key: "Escape" });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
+it("remembers independent display modes and distinguishes zero from missing data", async () => {
+  setLanguage("en");
+  const view = render(HeartStats, { stats });
+  const button = (name: string) => screen.getByRole("button", { name });
+  expect(screen.getByRole("group", { name: "Hearts per day · last 7 days" })).toBeTruthy();
+  await fireEvent.click(button("Total Hearts: Numbers"));
+  expect(screen.queryByRole("group")).toBeNull();
+  await fireEvent.click(button("Last 7 Days: Numbers"));
+  expect(button("Dec 27, 2025 · Received: 0 · Sent: 0").textContent).toContain("0");
+  expect(button("Dec 26, 2025 · Unknown").textContent).toContain("—");
+  view.unmount();
+  render(HeartStats, { stats });
+  expect(button("Total Hearts: Chart")).toBeTruthy();
+  expect(button("Last 7 Days: Chart")).toBeTruthy();
+  await fireEvent.click(button("Heart Streak: Numbers"));
+  expect(button("Heart Streak: Chart")).toBeTruthy();
+  await fireEvent.click(button("Total Hearts: Chart"));
+  expect(screen.getByRole("group")).toBeTruthy();
+});
+
 it("does not invent dates or counts before synchronization", () => {
   setLanguage("de");
   render(HeartStats, { stats: { ...stats, day: 0 } });
@@ -43,10 +82,19 @@ it("does not invent dates or counts before synchronization", () => {
   expect(screen.getByText("Unbekannt")).toBeTruthy();
 });
 
+it("keeps last receipt out of the weekly chart", () => {
+  setLanguage("en");
+  render(HeartStats, { stats, tile: "week" });
+  expect(screen.queryByText(/Last heart received/)).toBeNull();
+});
+
 it("updates the last receipt without a status refresh", async () => {
   vi.useFakeTimers();
   setLanguage("de");
-  render(HeartStats, { stats: { ...stats, lastRx: Math.floor(Date.now() / 1000) - 50 } });
+  render(HeartStats, {
+    tile: "last",
+    stats: { ...stats, lastRx: Math.floor(Date.now() / 1000) - 50 },
+  });
   expect(screen.getByText("gerade eben")).toBeTruthy();
   await vi.advanceTimersByTimeAsync(15000);
   expect(screen.getByText("vor 1 Minute")).toBeTruthy();

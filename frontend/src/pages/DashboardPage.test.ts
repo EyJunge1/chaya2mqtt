@@ -42,11 +42,99 @@ const chaya: ChayaStatus = { connected: true, configured: true, paired: true, rx
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem("home.layout.v1");
+  localStorage.removeItem("home.stats.v1");
   vi.clearAllMocks();
   vi.useRealTimers();
 });
 
 describe("DashboardPage", () => {
+  it("customizes individual tiles, persists their order and keeps warnings visible", async () => {
+    setLanguage("en");
+    const props = {
+      device: { ...device, batteryPct: 10 },
+      wifi,
+      chaya: {
+        ...chaya,
+        stats: { total: 4, day: 0, days: Array(7).fill(null), streak: 0, best: 0, lastRx: 0 },
+      },
+      onToast: vi.fn(),
+    };
+    const first = render(DashboardPage, { props });
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const ids = () =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>("[data-home-tile]"),
+        (node) => node.dataset.homeTile,
+      );
+    await click("Customize statistics");
+    const handle = screen.getByRole("button", { name: "Half width: Last 7 Days" });
+    Object.defineProperty(handle, "setPointerCapture", { value: vi.fn() });
+    await fireEvent.pointerDown(handle, { isPrimary: true, button: 0, pointerId: 1, clientX: 240 });
+    await fireEvent.pointerMove(handle, { pointerId: 1, clientX: 160 });
+    expect(handle.closest("[data-home-tile]")).not.toHaveClass("col-span-2");
+    await fireEvent.pointerUp(handle, { pointerId: 1, clientX: 160 });
+    await fireEvent.click(handle, { detail: 1 });
+    expect(handle).toHaveAccessibleName("Full width: Last 7 Days");
+    expect(screen.queryByRole("button", { name: /^Move (up|down):/ })).toBeNull();
+    await fireEvent.keyDown(screen.getByRole("button", { name: "Move: Last 7 Days" }), {
+      key: "ArrowUp",
+    });
+    await click("Full width: Heart Streak");
+    expect(screen.getByTestId("dashboard-hearts").closest("[data-home-tile]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send heart" })).toBeEnabled();
+    await click("Hide: Total Hearts");
+    await click("Done");
+    first.unmount();
+    render(DashboardPage, { props });
+    expect(ids()).toEqual(["week", "streak"]);
+    expect(screen.getByText("Battery critically low")).toBeTruthy();
+    await click("Customize statistics");
+    expect(screen.getByRole("button", { name: "Half width: Heart Streak" })).toBeTruthy();
+    await click("Hide: Heart Streak");
+    await click("Hide: Last 7 Days");
+    expect(ids()).toEqual([]);
+    expect(screen.getByTestId("dashboard-hearts")).toBeVisible();
+    await click("Add: Last heart received");
+    expect(ids()).toEqual(["last"]);
+    expect(screen.getByText("Last heart received")).toBeVisible();
+    await click("Add: Total Hearts");
+    expect(ids().at(-1)).toBe("total");
+    await click("Reset layout");
+    expect(ids()).toEqual(["total", "streak", "week"]);
+  });
+  it("moves a tile to the position under the pointer on release", async () => {
+    setLanguage("en");
+    const { container } = render(DashboardPage, {
+      props: {
+        device,
+        wifi,
+        chaya: {
+          ...chaya,
+          stats: { total: 4, day: 0, days: Array(7).fill(null), streak: 0, best: 0, lastRx: 0 },
+        },
+        onToast: vi.fn(),
+      },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Customize statistics" }));
+    const rows = container.querySelectorAll("[data-home-tile]");
+    const grip = rows[2].querySelector("[data-grip]")!;
+    Object.defineProperty(grip, "setPointerCapture", { value: vi.fn() });
+    const original = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => rows[0],
+    });
+    try {
+      await fireEvent.pointerDown(grip, { isPrimary: true, pointerId: 1, button: 0 });
+      await fireEvent.pointerUp(grip, { pointerId: 1 });
+      expect(container.querySelector("[data-home-tile]")).toHaveAttribute("data-home-tile", "week");
+    } finally {
+      if (original) Object.defineProperty(document, "elementFromPoint", original);
+      else Reflect.deleteProperty(document, "elementFromPoint");
+    }
+  });
+
   it.each([
     [100, "battery-full"],
     [80, "battery-full"],

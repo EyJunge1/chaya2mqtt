@@ -13,7 +13,7 @@
   import type { ChayaStatus, DeviceInfo, OtaStatus, WifiStatus } from "../api/types.ts";
   import Alert from "../components/Alert.svelte";
   import Badge from "../components/Badge.svelte";
-  import HeartStats from "../components/HeartStats.svelte";
+  import HomeGrid from "../components/HomeGrid.svelte";
   import LinkButton from "../components/LinkButton.svelte";
 
   import Link from "../components/Link.svelte";
@@ -222,6 +222,7 @@
       {#if device.batteryMv > 0 && batteryPct < 15}
         <Alert variant="warning">{i18n.t("dashboard.battery-critical")}</Alert>
       {/if}
+
       <dl
         class="mx-auto grid max-w-sm grid-cols-2 divide-x divide-border text-center"
         data-testid="dashboard-hearts"
@@ -247,6 +248,7 @@
           </dd>
         </div>
       </dl>
+
       <div class="relative mx-auto w-full max-w-sm">
         {#if showHearts}
           <div
@@ -281,7 +283,7 @@
       </div>
     </section>
     {#if chaya.stats}
-      <HeartStats stats={chaya.stats} />
+      <HomeGrid stats={chaya.stats} />
     {/if}
   </div>
 {/if}
