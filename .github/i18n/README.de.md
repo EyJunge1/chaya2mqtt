@@ -14,6 +14,5 @@
 2. **Koppeln:** Verbinde beide Geräte mit WLAN und demselben MQTT-Broker. Die [Ersteinrichtung](../../docs/getting-started.md) zeigt dir, wie das geht.
 3. **Drucken (optional):** Das [Steckgehäuse mit Druckprofil gibt es auf MakerWorld](https://makerworld.com/de/models/3505578-waveshare-esp32-s3-epaper-1-54-case-chaya2mqtt#profileId-4005122). Lies vorher die [Montagehinweise](../../docs/hardware/README.md#3d-printable-case).
 
-### Mehr erfahren
-
-[Weitere Gerätebilder](../../docs/hardware/gallery.md) · [Hardware](../../docs/hardware/README.md) · [Simulator](../../docs/webui/SIM.md) · [Doku-Index](../../docs/README.md) (Englisch)
+> [!NOTE]
+> [Zur Dokumentation (Englisch) →](../../docs/README.md)

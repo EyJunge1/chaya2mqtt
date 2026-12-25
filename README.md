@@ -14,6 +14,5 @@
 2. **Pair:** Follow the [getting started guide](./docs/getting-started.md) to connect both devices to Wi-Fi and the same MQTT broker.
 3. **Print (optional):** Get the [snap-fit case and print profile on MakerWorld](https://makerworld.com/de/models/3505578-waveshare-esp32-s3-epaper-1-54-case-chaya2mqtt#profileId-4005122). See the [assembly notes](./docs/hardware/README.md#3d-printable-case) first.
 
-### Explore
-
-[More device photos](./docs/hardware/gallery.md) · [Hardware](./docs/hardware/README.md) · [Simulator](./docs/webui/SIM.md) · [Guide index](./docs/README.md)
+> [!NOTE]
+> [Browse the documentation →](./docs/README.md)
