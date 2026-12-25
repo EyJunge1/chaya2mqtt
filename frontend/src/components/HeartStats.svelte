@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { ChartColumn, Hash } from "@lucide/svelte";
   import type { HeartStats } from "../api/types.ts";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import Panel from "./Panel.svelte";
@@ -8,28 +7,9 @@
     stats,
     tile,
     compact = false,
-  }: { stats: HeartStats; tile?: Card | "last"; compact?: boolean } = $props();
+    chart = true,
+  }: { stats: HeartStats; tile?: Card | "last"; compact?: boolean; chart?: boolean } = $props();
   type Card = "total" | "streak" | "week";
-  function chartEnabled(card: Card) {
-    try {
-      return localStorage.getItem(`heart-stats.${card}`) !== "numbers";
-    } catch {
-      return true;
-    }
-  }
-  const charts = $state({
-    total: chartEnabled("total"),
-    streak: chartEnabled("streak"),
-    week: chartEnabled("week"),
-  });
-  function toggle(card: Card) {
-    charts[card] = !charts[card];
-    try {
-      localStorage.setItem(`heart-stats.${card}`, charts[card] ? "chart" : "numbers");
-    } catch {
-      // Keep the choice in memory when browser storage is blocked.
-    }
-  }
   let selected = $state(6);
   let preview = $state<number | null>(null);
   let now = $state(Date.now());
@@ -82,8 +62,18 @@
   const totalMax = $derived(Math.max(1, ...week.map((day) => day.total ?? 0)));
   const directionMax = $derived(Math.max(1, ...week.flatMap((day) => day.counts ?? [])));
 
-  function switchLabel(card: Card, label: string) {
-    return `${label}: ${i18n.t(charts[card] ? "stats.numbers" : "stats.chart")}`;
+  function pointY(count: number) {
+    return 92 - (84 * count) / directionMax;
+  }
+  function line(direction: number) {
+    // Odd x coordinates align with the centers of the seven day buttons.
+    return week
+      .map(({ counts }, index) => {
+        if (!counts) return "";
+        const command = week[index - 1]?.counts ? "L" : "M";
+        return `${command}${2 * index + 1} ${pointY(counts[direction])}`;
+      })
+      .join(" ");
   }
 
   function duration(count: number) {
@@ -92,29 +82,11 @@
 </script>
 
 <div class={["text-center tabular-nums", !tile && "mx-auto grid max-w-lg grid-cols-2 gap-3"]}>
-  {#snippet switcher(card: Card, label: string)}
-    <button
-      type="button"
-      class="focus-ring grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg bg-tab-track text-muted hover:bg-surface-hover hover:text-accent"
-      aria-label={switchLabel(card, label)}
-      title={switchLabel(card, label)}
-      onclick={() => toggle(card)}
-    >
-      {#if charts[card]}
-        <Hash size={17} aria-hidden="true" />
-      {:else}
-        <ChartColumn size={17} aria-hidden="true" />
-      {/if}
-    </button>
-  {/snippet}
   {#snippet metric(card: "total" | "streak", label: string, value: string, detail: string)}
     <Panel>
-      <div class="mb-1 flex items-center gap-1 before:w-8 before:shrink-0 before:content-['']">
-        <h2 class="min-w-0 flex-1 text-xs font-medium text-muted sm:text-sm">{label}</h2>
-        {@render switcher(card, label)}
-      </div>
+      <h2 class="text-xs font-medium text-muted sm:text-sm">{label}</h2>
       <div class="my-1 grid min-h-20 place-content-center">
-        {#if charts[card] && card === "streak"}
+        {#if chart && card === "streak"}
           <div class="relative grid size-20 place-items-center">
             <svg
               viewBox="0 0 80 80"
@@ -142,7 +114,7 @@
           </div>
         {:else}
           <p class="text-xl font-semibold text-text-bright wrap-anywhere sm:text-2xl">{value}</p>
-          {#if charts[card] && stats.day}
+          {#if chart && stats.day}
             <div
               class="relative mx-auto mt-1 flex h-10 w-28 max-w-full"
               role="group"
@@ -214,9 +186,8 @@
   {#if !tile || tile === "week"}
     <div class="col-span-2">
       <Panel>
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-center">
           <h2 class="text-sm font-semibold text-text-bright">{i18n.t("stats.week")}</h2>
-          {@render switcher("week", i18n.t("stats.week"))}
         </div>
         <div class="flex flex-wrap justify-center gap-x-4 text-xs text-muted">
           <span>
@@ -228,7 +199,39 @@
             {i18n.t("dashboard.tx")}
           </span>
         </div>
-        <div class="mt-2 grid grid-cols-7">
+        <div class="relative mt-2 grid grid-cols-7">
+          {#if chart && stats.day}
+            <svg
+              class="pointer-events-none absolute top-2 h-24 w-full"
+              viewBox="0 0 14 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+            >
+              <path
+                class="text-border"
+                d="M0 8H14 M0 50H14 M0 92H14"
+                vector-effect="non-scaling-stroke"
+                stroke-dasharray="3 4"
+              />
+              <path
+                class="text-accent"
+                d={line(0)}
+                vector-effect="non-scaling-stroke"
+                stroke-width="2.5"
+                stroke-linejoin="round"
+              />
+              <path
+                class="text-text"
+                d={line(1)}
+                vector-effect="non-scaling-stroke"
+                stroke-width="2"
+                stroke-linejoin="round"
+                stroke-dasharray="5 3"
+              />
+            </svg>
+          {/if}
           {#each week as day, index (index)}
             <button
               type="button"
@@ -252,21 +255,23 @@
             >
               <span
                 class={[
-                  "flex w-full justify-center gap-0.5 border-b border-border",
-                  charts.week ? "h-24 items-end" : "min-h-12 flex-col items-center pb-1",
+                  "relative flex w-full justify-center gap-0.5 border-b border-border",
+                  chart ? "h-24 items-end border-b-0" : "min-h-12 flex-col items-center pb-1",
                 ]}
                 aria-hidden="true"
               >
                 {#if day.counts}
                   {#each day.counts as count, direction (direction)}
-                    {#if charts.week}
+                    {#if chart}
                       <span
                         class={[
-                          "w-1/4 max-w-3 rounded-t-sm",
-                          direction ? "bg-text" : "bg-accent",
-                          count && "min-h-px",
+                          "absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                          direction
+                            ? "size-1.5 bg-text"
+                            : "size-2.5 border-2 border-accent bg-surface",
+                          index === (preview ?? selected) && "scale-125",
                         ]}
-                        style:height={`${(100 * count) / directionMax}%`}
+                        style:top={`${pointY(count)}%`}
                       ></span>
                     {:else}
                       <span

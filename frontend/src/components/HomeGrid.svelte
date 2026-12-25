@@ -1,5 +1,8 @@
 <script lang="ts">
   import {
+    ChartColumn,
+    ChartLine,
+    Hash,
     Check,
     GripVertical,
     LayoutDashboard,
@@ -15,36 +18,50 @@
   let { stats }: { stats: Stats } = $props();
   const tiles = ["total", "streak", "week", "last"] as const;
   type Tile = (typeof tiles)[number];
-  type Layout = { order: Tile[]; wide: Tile[]; compactWeek?: boolean };
-  const key = "home.stats.v1";
-  function defaults(): Layout {
-    return { order: ["total", "streak", "week"], wide: [] };
+  type Widget = { id: number; tile: Tile; wide: boolean; chart: boolean };
+  const key = "home.stats.v2";
+  function widget(tile: Tile, id: number): Widget {
+    return { id, tile, wide: tile === "week", chart: true };
   }
-  function valid(ids: unknown): ids is Tile[] {
-    return (
-      Array.isArray(ids) &&
-      ids.every((id) => tiles.includes(id)) &&
-      new Set(ids).size === ids.length
-    );
+  function defaults(): Widget[] {
+    return tiles.filter((tile) => tile !== "last").map(widget);
   }
-  function load(): Layout {
+  function load(): Widget[] {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (valid(saved?.order) && valid(saved?.wide)) return saved;
+      if (
+        Array.isArray(saved) &&
+        saved.every(
+          (item) =>
+            Number.isSafeInteger(item?.id) &&
+            tiles.includes(item.tile) &&
+            typeof item.wide === "boolean" &&
+            typeof item.chart === "boolean",
+        ) &&
+        new Set(saved.map((item) => item.id)).size === saved.length
+      )
+        return saved;
+      const previous = JSON.parse(localStorage.getItem("home.stats.v1") ?? "null");
       const old = JSON.parse(localStorage.getItem("home.layout.v1") ?? "null");
-      if (Array.isArray(old) && old.length)
-        return {
-          order: [...new Set(old.filter((id): id is Tile => tiles.includes(id)))],
-          wide: [],
-        };
+      const order: Tile[] =
+        previous?.order ??
+        (Array.isArray(old) && old.length ? old : defaults().map((item) => item.tile));
+      return order
+        .filter((tile) => tiles.includes(tile))
+        .map((tile, id) => ({
+          id,
+          tile,
+          wide:
+            tile === "week" ? !previous?.compactWeek : (previous?.wide?.includes(tile) ?? false),
+          chart: localStorage.getItem(`heart-stats.${tile}`) !== "numbers",
+        }));
     } catch {
-      /* Invalid preferences must not block Home. */
+      return defaults();
     }
-    return defaults();
   }
   let layout = $state(load());
   let editing = $state(false);
-  function save(next: Layout) {
+  function save(next: Widget[]) {
     layout = next;
     try {
       localStorage.setItem(key, JSON.stringify(next));
@@ -52,27 +69,24 @@
       /* Session only. */
     }
   }
-  function toggle(ids: Tile[], tile: Tile) {
-    return ids.includes(tile) ? ids.filter((id) => id !== tile) : [...ids, tile];
+  function add(tile: Tile) {
+    let id = layout.length;
+    while (layout.some((item) => item.id === id)) id++;
+    save([...layout, widget(tile, id)]);
   }
-  function move(from: number, to: number) {
-    const order = [...layout.order];
-    if (from === to || to < 0 || to >= order.length) return;
-    order.splice(to, 0, ...order.splice(from, 1));
-    save({ ...layout, order });
-  }
-  function wide(tile: Tile) {
-    return tile === "week" ? !layout.compactWeek : layout.wide.includes(tile);
-  }
-  function resize(tile: Tile) {
+  function toggle(item: Widget, field: "wide" | "chart") {
     save(
-      tile === "week"
-        ? { ...layout, compactWeek: !layout.compactWeek }
-        : { ...layout, wide: toggle(layout.wide, tile) },
+      layout.map((entry) => (entry.id === item.id ? { ...entry, [field]: !entry[field] } : entry)),
     );
   }
-  let start: { tile: Tile; x: number; y: number } | null = null;
-  let preview = $state<Tile | null>(null);
+  function move(from: number, to: number) {
+    const order = [...layout];
+    if (from === to || to < 0 || to >= order.length) return;
+    order.splice(to, 0, ...order.splice(from, 1));
+    save(order);
+  }
+  let start: { item: Widget; x: number; y: number } | null = null;
+  let preview = $state<number | null>(null);
   let dragged = false;
   function sizeAt(event: PointerEvent) {
     if (!start) return;
@@ -80,7 +94,7 @@
     const dy = event.clientY - start.y;
     const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
     if (Math.abs(delta) > 6) dragged = true;
-    preview = (wide(start.tile) ? delta < -20 : delta > 20) ? start.tile : null;
+    preview = (start.item.wide ? delta < -20 : delta > 20) ? start.item.id : null;
   }
   function stopResize() {
     start = preview = null;
@@ -127,30 +141,28 @@
       {:else}<LayoutDashboard size={16} />{i18n.t("home.edit")}{/if}
     </button>
   </div>
-  {#if editing && layout.order.length < tiles.length}
+  {#if editing}
     <div class="flex flex-wrap gap-2">
       {#each tiles as tile (tile)}
-        {#if !layout.order.includes(tile)}
-          <button
-            type="button"
-            class={[action, "border border-dashed border-border px-2 text-accent"]}
-            aria-label={`${i18n.t("home.add")}: ${label(tile)}`}
-            onclick={() => save({ ...layout, order: toggle(layout.order, tile) })}
-          >
-            <Plus size={16} />{label(tile)}
-          </button>
-        {/if}
+        <button
+          type="button"
+          class={[action, "border border-dashed border-border px-2 text-accent"]}
+          aria-label={`${i18n.t("home.add")}: ${label(tile)}`}
+          onclick={() => add(tile)}
+        >
+          <Plus size={16} />{label(tile)}
+        </button>
       {/each}
     </div>
   {/if}
   <div class="grid grid-cols-2 gap-3">
-    {#each layout.order as tile, index (tile)}
+    {#each layout as item, index (item.id)}
       <div
-        data-home-tile={tile}
+        data-home-tile={item.tile}
         data-index={index}
         class={[
           "relative min-w-0 rounded-xl",
-          wide(tile) !== (preview === tile) && "col-span-2",
+          item.wide !== (preview === item.id) && "col-span-2",
           editing && "bg-tab-track pb-8 ring-1 ring-border",
           target === index && "ring-2 ring-accent",
           dragging === index && "opacity-60",
@@ -161,7 +173,7 @@
             <button
               type="button"
               data-grip=""
-              aria-label={`${i18n.t("home.move")}: ${label(tile)}`}
+              aria-label={`${i18n.t("home.move")}: ${label(item.tile)}`}
               aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
               onkeydown={(event) => {
                 if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key))
@@ -192,42 +204,60 @@
             >
               <GripVertical size={18} />
             </button>
+            {#if item.tile !== "last"}
+              <button
+                type="button"
+                class={action}
+                aria-label={`${label(item.tile)}: ${i18n.t(item.chart ? "stats.numbers" : "stats.chart")}`}
+                title={i18n.t(item.chart ? "stats.numbers" : "stats.chart")}
+                onclick={() => toggle(item, "chart")}
+              >
+                {#if item.chart}<Hash size={17} />{:else if item.tile === "week"}<ChartLine
+                    size={17}
+                  />{:else}<ChartColumn size={17} />{/if}
+              </button>
+            {/if}
             <button
               type="button"
               class={[action, "text-danger"]}
-              aria-label={`${i18n.t("home.hide")}: ${label(tile)}`}
-              onclick={() => save({ ...layout, order: toggle(layout.order, tile) })}
+              aria-label={`${i18n.t("home.hide")}: ${label(item.tile)}`}
+              onclick={() => save(layout.filter((entry) => entry.id !== item.id))}
             >
               <Minus size={16} />
             </button>
           </div>
         {/if}
-        <HeartStats {stats} {tile} compact={tile === "week" && wide(tile) === (preview === tile)} />
+        <HeartStats
+          {stats}
+          tile={item.tile}
+          chart={item.chart}
+          compact={item.tile === "week" && item.wide === (preview === item.id)}
+        />
         {#if editing}
           <button
             type="button"
             class="focus-ring absolute right-0 bottom-0 grid h-8 w-10 touch-none cursor-nwse-resize place-items-center rounded-lg text-accent select-none hover:bg-accent/10"
-            aria-label={`${i18n.t(wide(tile) ? "home.small" : "home.wide")}: ${label(tile)}`}
-            title={i18n.t(wide(tile) ? "home.small" : "home.wide")}
+            aria-label={`${i18n.t(item.wide ? "home.small" : "home.wide")}: ${label(item.tile)}`}
+            title={i18n.t(item.wide ? "home.small" : "home.wide")}
             onpointerdown={(event) => {
               if (!event.isPrimary || event.button !== 0) return;
               event.currentTarget.setPointerCapture(event.pointerId);
               dragged = false;
-              start = { tile, x: event.clientX, y: event.clientY };
+              start = { item, x: event.clientX, y: event.clientY };
             }}
             onpointermove={(event) => {
-              if (start?.tile === tile) sizeAt(event);
+              if (start?.item.id === item.id) sizeAt(event);
             }}
             onpointerup={(event) => {
-              if (start?.tile !== tile) return;
+              if (start?.item.id !== item.id) return;
               sizeAt(event);
-              if (preview === tile) resize(tile);
+              if (preview === item.id) toggle(item, "wide");
               stopResize();
             }}
             onpointercancel={stopResize}
             onlostpointercapture={stopResize}
             onclick={(event) => {
-              if (!dragged || event.detail === 0) resize(tile);
+              if (!dragged || event.detail === 0) toggle(item, "wide");
             }}
           >
             <MoveDiagonal2 size={18} aria-hidden="true" />

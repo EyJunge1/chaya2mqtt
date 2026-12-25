@@ -44,6 +44,7 @@ afterEach(() => {
   cleanup();
   localStorage.removeItem("home.layout.v1");
   localStorage.removeItem("home.stats.v1");
+  localStorage.removeItem("home.stats.v2");
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -97,7 +98,7 @@ describe("DashboardPage", () => {
     expect(screen.getByTestId("dashboard-hearts")).toBeVisible();
     await click("Add: Last heart received");
     expect(ids()).toEqual(["last"]);
-    expect(screen.getByText("Last heart received")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Last heart received" })).toBeVisible();
     await click("Add: Total Hearts");
     expect(ids().at(-1)).toBe("total");
     await click("Reset layout");

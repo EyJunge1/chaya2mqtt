@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { HeartStats as Stats } from "../api/types.ts";
 import { setLanguage } from "../i18n/store.ts";
 import HeartStats from "./HeartStats.svelte";
+import HomeGrid from "./HomeGrid.svelte";
 
 const stats: Stats = {
   total: 45,
@@ -18,6 +19,15 @@ afterEach(() => {
   localStorage.clear();
   vi.useRealTimers();
   setLanguage("en");
+});
+
+it("breaks both weekly lines at missing days but plots zero counts", () => {
+  const { container } = render(HeartStats, { stats, tile: "week" });
+  const lines = container.querySelectorAll("svg path[stroke-linejoin]");
+  expect(lines).toHaveLength(2);
+  for (const line of lines) {
+    expect(line.getAttribute("d")?.trim()).toMatch(/^M3 92 L5 .* L7 .* M11 .* L13 /);
+  }
 });
 
 it("previews UTC history and keeps the selected day after hover", async () => {
@@ -56,21 +66,31 @@ it("shows daily totals on hover, focus and tap", async () => {
 
 it("remembers independent display modes and distinguishes zero from missing data", async () => {
   setLanguage("en");
-  const view = render(HeartStats, { stats });
+  const view = render(HomeGrid, { stats });
   const button = (name: string) => screen.getByRole("button", { name });
   expect(screen.getByRole("group", { name: "Hearts per day · last 7 days" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Total Hearts: Numbers" })).toBeNull();
+  await fireEvent.click(button("Customize statistics"));
   await fireEvent.click(button("Total Hearts: Numbers"));
   expect(screen.queryByRole("group")).toBeNull();
   await fireEvent.click(button("Last 7 Days: Numbers"));
   expect(button("Dec 27, 2025 · Received: 0 · Sent: 0").textContent).toContain("0");
   expect(button("Dec 26, 2025 · Unknown").textContent).toContain("—");
+  await fireEvent.click(button("Add: Total Hearts"));
+  await fireEvent.click(button("Done"));
+  expect(screen.getAllByRole("heading", { name: "Total Hearts" })).toHaveLength(2);
+  expect(screen.getByRole("group")).toBeTruthy();
   view.unmount();
-  render(HeartStats, { stats });
+  render(HomeGrid, { stats });
+  await fireEvent.click(button("Customize statistics"));
+  expect(button("Total Hearts: Numbers")).toBeTruthy();
   expect(button("Total Hearts: Chart")).toBeTruthy();
   expect(button("Last 7 Days: Chart")).toBeTruthy();
   await fireEvent.click(button("Heart Streak: Numbers"));
   expect(button("Heart Streak: Chart")).toBeTruthy();
   await fireEvent.click(button("Total Hearts: Chart"));
+  expect(screen.getAllByRole("group")).toHaveLength(2);
+  await fireEvent.click(screen.getAllByRole("button", { name: "Hide: Total Hearts" })[0]);
   expect(screen.getByRole("group")).toBeTruthy();
 });
 
