@@ -20,9 +20,7 @@ test("app boots and navigates @smoke", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
 });
 
-test("desktop sidebar keeps logo and icons anchored throughout both transitions", async ({
-  page,
-}) => {
+test("desktop sidebar keeps icons aligned and collapses the settings gap", async ({ page }) => {
   await waitForAppReady(page);
   const sidebar = page.locator("#desktop-sidebar");
   await expect(sidebar).toBeVisible();
@@ -43,7 +41,9 @@ test("desktop sidebar keeps logo and icons anchored throughout both transitions"
         animation.currentTime = 80;
       }
     });
-    expect(await positions()).toEqual(initial);
+    const midway = await positions();
+    expect(midway.slice(0, 2)).toEqual(initial.slice(0, 2));
+    expect(midway.map(([x]) => x)).toEqual(initial.map(([x]) => x));
     await sidebar.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()));
     await expect(sidebar).toHaveCSS("width", `${width}px`);
     if (width === 64) {
@@ -53,7 +53,15 @@ test("desktop sidebar keeps logo and icons anchored throughout both transitions"
       const box = await link.locator("svg").boundingBox();
       expect(box!.x + box!.width / 2).toBe(width / 2);
     }
-    expect(await positions()).toEqual(initial);
+    const final = await positions();
+    if (width === 64) {
+      const links = final.slice(1);
+      for (let i = 1; i < links.length; i++) {
+        expect(links[i][1] - links[i - 1][1]).toBe(42);
+      }
+    } else {
+      expect(final).toEqual(initial);
+    }
   }
 });
 

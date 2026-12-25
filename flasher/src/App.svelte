@@ -1,15 +1,5 @@
 <script lang="ts">
-  import {
-    AlertTriangle,
-    CheckCircle2,
-    ExternalLink,
-    Heart,
-    Languages,
-    Moon,
-    Sun,
-    Upload,
-    Usb,
-  } from "@lucide/svelte";
+  import { AlertTriangle, CheckCircle2, ExternalLink, Heart, Upload, Usb } from "@lucide/svelte";
   import { onMount } from "svelte";
   import FlashDialog from "./FlashDialog.svelte";
   import GithubIcon from "./GithubIcon.svelte";
@@ -25,7 +15,6 @@
     isWebSerialSupported,
     requestSerialPort,
   } from "./flash/webSerial";
-  import { detectLanguage, translate, type Lang, type TranslationKey } from "./i18n";
 
   type Channel = "stable" | "beta";
 
@@ -49,9 +38,7 @@
   let selected: Channel = $state("stable");
   let loading = $state(true);
   let error = $state("");
-  let dark = $state(true);
   let scrolled = $state(false);
-  let lang: Lang = $state("en");
   let scrollEl: HTMLElement | undefined = $state();
   let connecting = $state(false);
   let noPortOpen = $state(false);
@@ -71,31 +58,6 @@
 
   function selectChannel(channel: Channel) {
     selected = nextChannelSelection(selected, channel, channelLocked);
-  }
-
-  function t(key: TranslationKey, params: Record<string, string | number> = {}): string {
-    return translate(lang, key, params);
-  }
-
-  function applyLanguage(nextLang: Lang) {
-    lang = nextLang;
-    document.documentElement.lang = nextLang;
-    try {
-      localStorage.setItem("chaya2mqtt.lang", nextLang);
-    } catch {
-      // Language still applies when storage is unavailable.
-    }
-  }
-
-  function applyTheme(nextDark: boolean) {
-    dark = nextDark;
-    document.documentElement.dataset.theme = nextDark ? "dark" : "light";
-    document.documentElement.style.colorScheme = nextDark ? "dark" : "light";
-    try {
-      localStorage.setItem("chaya2mqtt.theme", nextDark ? "dark" : "light");
-    } catch {
-      // Theme still applies when storage is unavailable.
-    }
   }
 
   function closeNoPortDialog() {
@@ -163,42 +125,20 @@
   });
 
   onMount(() => {
-    let stored: string | null = null;
-    try {
-      stored = localStorage.getItem("chaya2mqtt.theme");
-    } catch {
-      // Use the dark Chaya default.
-    }
-    applyTheme(stored ? stored === "dark" : true);
-    applyLanguage(detectLanguage());
     void loadVersions();
   });
 </script>
 
-<svelte:head>
-  <meta name="theme-color" content={dark ? "#0a0a0a" : "#faf6f8"} />
-</svelte:head>
-
 <div class="relative flex h-dvh flex-col overflow-hidden bg-bg">
-  <div
-    class="pointer-events-none absolute -top-32 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-accent/10 blur-3xl"
-  ></div>
-
   <header
     class={[
-      "z-50 shrink-0 border-b transition-all duration-300",
-      scrolled
-        ? "border-border/80 bg-surface/75 shadow-lg shadow-black/10 backdrop-blur-xl"
-        : "border-border/80 bg-surface",
+      "z-50 shrink-0 border-b border-outline bg-bg motion-safe:transition-colors duration-200",
+      scrolled && "supports-backdrop-filter:bg-bg/75 backdrop-blur-md",
     ]}
   >
     <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-      <a href="./" class="focus-ring flex items-center gap-3 rounded-xl" aria-label="Chaya2MQTT">
-        <span
-          class="inline-flex size-10 items-center justify-center rounded-xl bg-accent/15 text-accent"
-        >
-          <Heart size={19} fill="currentColor" aria-hidden="true" />
-        </span>
+      <a href="./" class="focus-ring flex items-center gap-3 rounded-lg" aria-label="Chaya2MQTT">
+        <Heart size={24} class="text-accent" fill="currentColor" aria-hidden="true" />
         <span>
           <span class="block text-base font-bold leading-none text-text-bright">Chaya2MQTT</span>
           <span
@@ -209,78 +149,41 @@
         </span>
       </a>
 
-      <div class="flex items-center gap-1">
-        <button
-          type="button"
-          onclick={() => applyLanguage(lang === "de" ? "en" : "de")}
-          class="focus-ring inline-flex h-10 w-17 shrink-0 items-center justify-center gap-1.5 rounded-xl text-muted transition hover:bg-surface-hover hover:text-text-bright"
-          aria-label={t("language")}
-          title={`${t("language")}: ${lang.toUpperCase()}`}
-        >
-          <Languages size={17} class="shrink-0" aria-hidden="true" />
-          <span class="w-5 text-center text-xs font-bold tabular-nums">{lang.toUpperCase()}</span>
-        </button>
-        <button
-          type="button"
-          onclick={() => applyTheme(!dark)}
-          class="focus-ring inline-flex size-10 items-center justify-center rounded-xl text-muted transition hover:bg-surface-hover hover:text-text-bright"
-          aria-label={dark ? t("lightTheme") : t("darkTheme")}
-          title={dark ? t("lightTheme") : t("darkTheme")}
-        >
-          {#if dark}
-            <Moon size={18} aria-hidden="true" />
-          {:else}
-            <Sun size={18} aria-hidden="true" />
-          {/if}
-        </button>
-        <a
-          href={repositoryUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="focus-ring inline-flex size-10 items-center justify-center rounded-xl text-muted transition hover:bg-surface-hover hover:text-text-bright"
-          aria-label="GitHub Repository"
-          title="GitHub Repository"
-        >
-          <GithubIcon size={18} />
-        </a>
-      </div>
+      <a
+        href={repositoryUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="focus-ring inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-transparent text-muted transition-colors hover:bg-text/10 hover:text-text"
+        aria-label="GitHub Repository"
+        title="GitHub Repository"
+      >
+        <GithubIcon size={18} />
+      </a>
     </div>
   </header>
 
   <div bind:this={scrollEl} class="relative min-h-0 flex-1 overflow-y-auto overscroll-y-none">
     <div class="flex min-h-full flex-col">
       <main class="relative mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-16">
-        <section class="mx-auto mb-28 max-w-3xl text-center sm:mb-40">
-          <h1
-            class="text-balance text-5xl font-bold tracking-tight text-text-bright sm:text-7xl sm:leading-tight"
-          >
-            Chaya2MQTT
-          </h1>
-        </section>
-
         <div class="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(19rem,0.75fr)]">
-          <section
-            class="overflow-hidden rounded-2xl border border-border bg-surface shadow-elevated"
-          >
-            <div class="border-b border-border p-5 sm:p-6">
+          <section class="overflow-hidden rounded-[0.875rem] border border-outline bg-surface">
+            <div class="border-b border-outline p-5 sm:p-6">
               <div class="flex items-center gap-4">
                 <span
-                  class="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent"
+                  class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent"
                 >
                   <Usb size={21} aria-hidden="true" />
                 </span>
-                <div>
-                  <h2 class="text-2xl font-bold leading-none text-text-bright">
-                    {t("installFirmware")}
-                  </h2>
-                </div>
+                <h1 class="text-lg font-semibold leading-none text-text-bright">
+                  Install firmware
+                </h1>
               </div>
             </div>
 
             <div class="space-y-6 p-5 sm:p-6">
-              <fieldset role="radiogroup" aria-label={t("releaseChannel")}>
+              <fieldset role="radiogroup" aria-label="Release channel">
                 <legend class="mb-3 text-xs font-bold tracking-wider text-muted uppercase">
-                  {t("releaseChannel")}
+                  Release channel
                 </legend>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <button
@@ -290,20 +193,20 @@
                     disabled={channelLocked}
                     onclick={() => selectChannel("stable")}
                     class={[
-                      "focus-ring rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60",
+                      "min-w-0 px-3 py-2.5 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50",
                       selected === "stable"
-                        ? "border-accent bg-accent/10"
-                        : "border-border hover:border-accent/40 hover:bg-surface-hover disabled:hover:border-border disabled:hover:bg-transparent",
+                        ? "rounded-lg border border-accent bg-accent/15 shadow-xs transition control-focus"
+                        : "outline-control",
                     ]}
                   >
                     <span class="flex items-center justify-between gap-3">
-                      <span class="font-semibold text-text-bright">{t("stable")}</span>
+                      <span class="font-semibold text-text-bright">Stable</span>
                       {#if selected === "stable"}
                         <CheckCircle2 size={17} class="text-accent" aria-hidden="true" />
                       {/if}
                     </span>
-                    <span class="mt-2 block font-mono text-sm text-muted">
-                      {stable?.tag ?? (loading ? t("loading") : t("unavailable"))}
+                    <span class="mt-1 block font-mono text-xs text-muted wrap-anywhere">
+                      {stable?.tag ?? (loading ? "Loading…" : "Unavailable")}
                     </span>
                   </button>
 
@@ -314,20 +217,20 @@
                     disabled={channelLocked}
                     onclick={() => selectChannel("beta")}
                     class={[
-                      "focus-ring rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60",
+                      "min-w-0 px-3 py-2.5 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50",
                       selected === "beta"
-                        ? "border-accent bg-accent/10"
-                        : "border-border hover:border-accent/40 hover:bg-surface-hover disabled:hover:border-border disabled:hover:bg-transparent",
+                        ? "rounded-lg border border-accent bg-accent/15 shadow-xs transition control-focus"
+                        : "outline-control",
                     ]}
                   >
                     <span class="flex items-center justify-between gap-3">
-                      <span class="font-semibold text-text-bright">{t("beta")}</span>
+                      <span class="font-semibold text-text-bright">Beta</span>
                       {#if selected === "beta"}
                         <CheckCircle2 size={17} class="text-accent" aria-hidden="true" />
                       {/if}
                     </span>
-                    <span class="mt-2 block font-mono text-sm text-muted">
-                      {beta?.tag ?? (loading ? t("loading") : t("noBeta"))}
+                    <span class="mt-1 block font-mono text-xs text-muted wrap-anywhere">
+                      {beta?.tag ?? (loading ? "Loading…" : "No beta published")}
                     </span>
                   </button>
                 </div>
@@ -335,83 +238,92 @@
 
               {#if selected === "beta"}
                 <div
-                  class="flex gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+                  class="flex gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
                   role="status"
                 >
                   <AlertTriangle size={19} class="mt-0.5 shrink-0" aria-hidden="true" />
                   <div>
-                    <p class="font-semibold">{t("betaWarningTitle")}</p>
-                    <p class="mt-1 opacity-90">{t("betaWarning")}</p>
+                    <p class="font-semibold">Beta channel</p>
+                    <p class="mt-1 opacity-90">
+                      Beta is under active development and not yet as stable as Stable — features
+                      and behavior may still change.
+                    </p>
                   </div>
                 </div>
               {/if}
 
               {#if error}
                 <div
-                  class="flex gap-3 rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
+                  class="flex gap-3 rounded-lg border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
                   role="alert"
                 >
                   <AlertTriangle size={19} class="mt-0.5 shrink-0" aria-hidden="true" />
                   <div>
-                    <p class="font-semibold">{t("firmwareUnavailable")}</p>
-                    <p class="mt-1 opacity-90">{t("versionLoadError", { detail: error })}</p>
+                    <p class="font-semibold">Firmware unavailable</p>
+                    <p class="mt-1 opacity-90">Firmware versions could not be loaded ({error}).</p>
                     <button
                       type="button"
                       onclick={loadVersions}
-                      class="focus-ring mt-2 rounded font-semibold underline"
+                      class="secondary-button mt-3 sm:w-auto"
                     >
-                      {t("retry")}
+                      Try again
                     </button>
                   </div>
                 </div>
               {:else if loading}
                 <div
-                  class="h-12 animate-pulse rounded-xl bg-surface-hover"
-                  aria-label={t("loadingLabel")}
+                  class="h-9 animate-pulse rounded-lg bg-surface-hover"
+                  aria-label="Loading"
                 ></div>
               {:else if !serialSupported}
                 <div
-                  class="rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+                  class="rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
                 >
-                  {t("unsupported")}
+                  Your browser does not support Web Serial. Use Chrome, Edge, or another Chromium
+                  browser on a desktop system.
                 </div>
               {:else if !serialAllowed}
                 <div
-                  class="rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+                  class="rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
                 >
-                  {t("secureContext")}
+                  Web Serial requires HTTPS or localhost. Open the GitHub Pages address.
                 </div>
               {:else if selectedInfo}
                 {#if portError}
                   <div
-                    class="flex gap-3 rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
+                    class="flex gap-3 rounded-lg border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
                     role="alert"
                   >
                     <AlertTriangle size={19} class="mt-0.5 shrink-0" aria-hidden="true" />
-                    <p>{t("portError")}</p>
+                    <p>
+                      Could not open the serial port. Unplug the device, plug it back in, and try
+                      again.
+                    </p>
                   </div>
                 {/if}
                 <button
                   type="button"
                   disabled={flashLocked}
                   onclick={() => void connectAndFlash()}
-                  class="focus-ring flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-5 py-4 text-base font-bold text-bg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  class="primary-button"
                 >
                   <Upload size={19} aria-hidden="true" />
-                  {t("connectAndFlash")}
+                  Flash
                 </button>
               {:else}
                 <div
-                  class="flex gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
+                  class="flex gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4 text-sm text-warning"
                   role="status"
                 >
                   <AlertTriangle size={19} class="mt-0.5 shrink-0" aria-hidden="true" />
                   <div>
                     <p class="font-semibold">
-                      {selected === "beta" ? t("noBetaPublished") : t("noStablePublished")}
+                      {selected === "beta"
+                        ? "No Beta release published"
+                        : "No Stable release published"}
                     </p>
                     <p class="mt-1 opacity-90">
-                      {t("selectAvailable")}
+                      Select an available channel or publish a matching GitHub Release first.
                     </p>
                   </div>
                 </div>
@@ -420,8 +332,8 @@
           </section>
 
           <aside class="h-full">
-            <section class="h-full rounded-2xl border border-border bg-surface p-5 sm:p-6">
-              <h2 class="text-base font-bold text-text-bright">{t("howItWorks")}</h2>
+            <section class="h-full rounded-[0.875rem] border border-outline bg-surface p-5 sm:p-6">
+              <h2 class="text-base font-semibold text-text-bright">How it works</h2>
               <ol class="mt-5 space-y-5">
                 <li class="flex gap-3">
                   <span
@@ -430,9 +342,9 @@
                     1
                   </span>
                   <div>
-                    <p class="text-sm font-semibold text-text-bright">{t("connectUsb")}</p>
+                    <p class="text-sm font-semibold text-text-bright">Connect USB-C</p>
                     <p class="mt-1 text-xs leading-5 text-muted">
-                      {t("connectUsbHint")}
+                      Use a data cable. Hold BOOT only if no serial port appears.
                     </p>
                   </div>
                 </li>
@@ -443,9 +355,10 @@
                     2
                   </span>
                   <div>
-                    <p class="text-sm font-semibold text-text-bright">{t("selectPort")}</p>
+                    <p class="text-sm font-semibold text-text-bright">Allow USB serial port</p>
                     <p class="mt-1 text-xs leading-5 text-muted">
-                      {t("selectPortHint")}
+                      The browser asks for access to serial ports — choose the ESP32 on the USB
+                      cable, not a Bluetooth device.
                     </p>
                   </div>
                 </li>
@@ -456,14 +369,14 @@
                     3
                   </span>
                   <div>
-                    <p class="text-sm font-semibold text-text-bright">{t("configure")}</p>
+                    <p class="text-sm font-semibold text-text-bright">Configure</p>
                     <p class="mt-1 text-xs leading-5 text-muted">
-                      {t("configureBefore")}
+                      Then connect to
                       <code class="font-mono text-text">Chaya2MQTT</code>
-                      {t("configureAfter")}
+                      and open
                       <a href="http://4.3.2.1/" class="focus-ring rounded text-accent underline">
                         4.3.2.1
-                      </a>{t("configureEnd")}
+                      </a>.
                     </p>
                   </div>
                 </li>
@@ -473,7 +386,7 @@
         </div>
       </main>
 
-      <footer class="relative mt-auto border-t border-border/80 bg-surface/60">
+      <footer class="relative mt-auto border-t border-outline bg-bg">
         <div class="mx-auto flex max-w-6xl justify-end px-4 py-6 text-xs text-muted sm:px-6">
           <div class="flex flex-wrap gap-x-4 gap-y-2">
             <a
@@ -482,7 +395,7 @@
               rel="noopener noreferrer"
               class="focus-ring inline-flex items-center gap-1 rounded transition hover:text-accent"
             >
-              {t("documentation")}
+              Documentation
               <ExternalLink size={12} aria-hidden="true" />
             </a>
           </div>
@@ -493,7 +406,6 @@
 
   <NoPortPickedDialog
     open={noPortOpen}
-    {lang}
     onRetry={() => {
       closeNoPortDialog();
       void connectAndFlash();
@@ -504,7 +416,6 @@
   {#if shouldMountFlashDialog(selectedInfo != null, flashOpen)}
     <FlashDialog
       open={flashOpen}
-      {lang}
       {manifestUrl}
       versionLabel={selectedInfo?.tag ?? ""}
       eraseDefault={true}

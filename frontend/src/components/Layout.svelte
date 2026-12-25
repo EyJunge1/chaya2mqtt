@@ -150,6 +150,12 @@
       : i18n.t(titleKeys[router.pathname] ?? "nav.dashboard"),
   );
 
+  const tabTitle = $derived(
+    !hideSidebar && settingsChildren.some((item) => item.to === router.pathname)
+      ? `${i18n.t("app.title")} · ${title}`
+      : i18n.t("app.title"),
+  );
+
   let collapsed = $state(readCollapsed());
   let headerScrolled = $state(false);
 
@@ -189,6 +195,10 @@
     closeMobileSidebar();
   });
 </script>
+
+<svelte:head>
+  <title>{tabTitle}</title>
+</svelte:head>
 
 <div class={cn("flex h-dvh overflow-hidden bg-bg", !hideSidebar && "md:bg-shell")}>
   {#if !hideSidebar}
@@ -374,23 +384,30 @@
     <div class="relative flex flex-col gap-0.5" {@attach followSidebarLinks}>
       <span class="sidebar-highlight" data-visible="false" aria-hidden="true"></span>
       {@render NavItemLink(homeItem, updateAvailable, iconOnly, onSelect)}
-      <div
-        role="group"
-        aria-label={i18n.t("nav.settings")}
-        class="mt-5 space-y-0.5 md:mt-[1.375rem]"
-      >
-        <h2
-          class={[
-            "sidebar-label overflow-hidden whitespace-nowrap px-2.5 pb-1 text-xs font-semibold text-muted md:px-3",
-            { "label-hidden": iconOnly },
-          ]}
+      <div role="group" aria-label={i18n.t("nav.settings")}>
+        <div
+          class={cn(
+            "grid transition-[grid-template-rows] duration-250 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
+            iconOnly ? "grid-rows-[0fr]" : "grid-rows-[1fr]",
+          )}
           inert={iconOnly}
         >
-          {i18n.t("nav.settings")}
-        </h2>
-        {#each settingsChildren as item (item.to)}
-          {@render NavItemLink(item, updateAvailable, iconOnly, onSelect)}
-        {/each}
+          <div class="overflow-hidden">
+            <h2
+              class={cn(
+                "sidebar-label whitespace-nowrap px-2.5 pt-5 pb-1.5 text-xs font-semibold text-muted md:px-3 md:pt-[1.375rem]",
+                iconOnly && "label-hidden",
+              )}
+            >
+              {i18n.t("nav.settings")}
+            </h2>
+          </div>
+        </div>
+        <div class="space-y-0.5">
+          {#each settingsChildren as item (item.to)}
+            {@render NavItemLink(item, updateAvailable, iconOnly, onSelect)}
+          {/each}
+        </div>
       </div>
     </div>
   </nav>

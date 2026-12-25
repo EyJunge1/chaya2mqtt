@@ -4,8 +4,8 @@ The easiest way to bring a new Chaya heart to life. Connect the ESP32-S3 over US
 choose a version, and the browser installs everything it needs.
 
 Under the hood, this is a separate Svelte 5 + Vite + Tailwind 4 app that flashes
-Chaya2MQTT through Web Serial with `esptool-js`. Its look matches the device admin
-UI, but it does not depend on the device HTTP APIs.
+Chaya2MQTT through Web Serial with `esptool-js`. The flasher uses the device admin
+UI’s dark palette, is English-only, and does not depend on the device HTTP APIs.
 
 ## UI development
 
