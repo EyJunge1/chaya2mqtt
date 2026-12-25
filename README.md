@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/EyJunge1/chaya2mqtt?style=flat-square&logo=github&logoColor=white&color=e85a9b)](https://github.com/EyJunge1/chaya2mqtt/releases/latest) [![Web flasher](https://img.shields.io/badge/web%20flasher-install-e85a9b?style=flat-square&logo=googlechrome&logoColor=white)](https://eyjunge1.github.io/chaya2mqtt/) [![License](https://img.shields.io/github/license/EyJunge1/chaya2mqtt?style=flat-square&color=blueviolet)](./LICENSE) [![Docs](https://img.shields.io/badge/docs-guides-success?style=flat-square)](./docs/README.md)
 
-**English** · [Deutsch](./.github/i18n/README.de.md)
+🇬🇧 [🇩🇪](./.github/i18n/README.de.md "Deutsch")
 
 **Send a little heart to someone far away.** Press the button on your [ESP32-S3 e-paper display](https://docs.waveshare.com/ESP32-S3-ePaper-1.54G), and a heart appears on theirs. MQTT carries the message, and each display keeps count of the hearts sent and received.
 
