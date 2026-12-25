@@ -46,6 +46,26 @@ it("previews UTC history and keeps the selected day after hover", async () => {
   expect(screen.getByText("Dec 29, 2025 · Received: 0 · Sent: 2")).toBeTruthy();
 });
 
+it("shows both weekly point values on hover, focus and tap, including overlapping zeros", async () => {
+  setLanguage("en");
+  render(HeartStats, { stats, tile: "week" });
+  const days = screen.getAllByRole("button");
+  await fireEvent.mouseEnter(days[5]);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(/Received:\s*4\s*Sent:\s*5/);
+  await fireEvent.mouseLeave(days[5]);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.focus(days[1]);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(/Received:\s*0\s*Sent:\s*0/);
+  await fireEvent.blur(days[1]);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.click(days[6]);
+  expect(screen.getByRole("tooltip")).toHaveTextContent(/Received:\s*2\s*Sent:\s*3/);
+  await fireEvent.keyDown(days[6], { key: "Escape" });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await fireEvent.mouseEnter(days[0]);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
 it("shows daily totals on hover, focus and tap", async () => {
   setLanguage("en");
   render(HeartStats, { stats, tile: "total" });

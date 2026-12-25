@@ -12,6 +12,7 @@
   type Card = "total" | "streak" | "week";
   let selected = $state(6);
   let preview = $state<number | null>(null);
+  let activePoint = $state<number | null>(null);
   let now = $state(Date.now());
 
   $effect(() => {
@@ -245,13 +246,27 @@
               disabled={!stats.day}
               aria-current={stats.day && index === 6 ? "date" : undefined}
               aria-label={day.detail}
-              onmouseenter={() => (preview = index)}
-              onmouseleave={() => (preview = null)}
+              onmouseenter={() => {
+                preview = index;
+                activePoint = index;
+              }}
+              onmouseleave={() => {
+                preview = null;
+                activePoint = null;
+              }}
               onfocus={() => {
                 selected = index;
                 preview = null;
+                activePoint = index;
               }}
-              onclick={() => (selected = index)}
+              onblur={() => (activePoint = null)}
+              onclick={() => {
+                selected = index;
+                activePoint = index;
+              }}
+              onkeydown={(event) => {
+                if (event.key === "Escape") activePoint = null;
+              }}
             >
               <span
                 class={[
@@ -290,6 +305,25 @@
               </span>
               {day.weekday}
             </button>
+            {#if chart && activePoint === index && day.counts}
+              <div
+                role="tooltip"
+                class="pointer-events-none absolute z-10 w-36 max-w-full -translate-x-1/2 -translate-y-full rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium shadow-md"
+                style:left={`clamp(min(50%, 4.5rem), ${((index + 0.5) * 100) / 7}%, max(50%, 100% - 4.5rem))`}
+                style:top={`${(pointY(Math.max(...day.counts)) * 6) / 100}rem`}
+              >
+                {#each day.counts as count, direction (direction)}
+                  <div class="flex flex-wrap items-center justify-between gap-x-1">
+                    <span class="flex items-center gap-1">
+                      <span class={["size-2 rounded-full", direction ? "bg-text" : "bg-accent"]}
+                      ></span>
+                      {i18n.t(direction ? "dashboard.tx" : "dashboard.rx")}:
+                    </span>
+                    {count.toLocaleString(i18n.language)}
+                  </div>
+                {/each}
+              </div>
+            {/if}
           {/each}
         </div>
         <p class="mt-2 text-xs">{week[preview ?? selected].detail}</p>
