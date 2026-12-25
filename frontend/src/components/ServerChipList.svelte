@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Plus, X } from "@lucide/svelte";
-  import { cn } from "../ui/cn.ts";
+
   import Badge from "./Badge.svelte";
   import GhostButton from "./GhostButton.svelte";
   import InfoTip from "./InfoTip.svelte";
@@ -75,7 +75,7 @@
             aria-label={`${removeLabel} ${value}`}
             data-testid={`${testIdPrefix}-remove`}
             onclick={() => onChange(values.filter((_, position) => position !== index))}
-            class={cn("inline-flex shrink-0 text-danger transition hover:opacity-70 focus-ring")}
+            class="inline-flex shrink-0 text-danger transition hover:opacity-70 focus-ring"
           >
             <X size={12} strokeWidth={2.5} aria-hidden="true" />
           </button>

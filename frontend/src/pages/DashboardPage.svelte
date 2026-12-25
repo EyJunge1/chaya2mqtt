@@ -44,6 +44,15 @@
   let queuedFromTx = $state(0);
   let receivedCounter = $state<HTMLElement>();
   let sentCounter = $state<HTMLElement>();
+  let showHearts = $state(false);
+  const hearts = [
+    { x: 38, y: -106, size: 30, tilt: 18 },
+    { x: -12, y: -82, size: 22, tilt: -16 },
+    { x: 52, y: -64, size: 24, tilt: 24 },
+    { x: 14, y: -118, size: 20, tilt: -12 },
+    { x: -4, y: -56, size: 27, tilt: -18 },
+    { x: 31, y: -87, size: 23, tilt: 12 },
+  ];
   let previousRx: number | undefined;
 
   /** LED preamble (~400 ms) + PUBACK (5 s) + post-LED (~900 ms) + SSE slack. */
@@ -113,6 +122,7 @@
     if (awaitingHeartAck && chaya.tx === queuedFromTx + 1) {
       awaitingHeartAck = false;
       pulseCounter(sentCounter);
+      showHearts = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       onToast(i18n.t("toast.heart-sent"), "success");
     }
   });
@@ -236,9 +246,30 @@
           </dd>
         </div>
       </dl>
-      <div class="mx-auto w-full max-w-sm">
+      <div class="relative mx-auto w-full max-w-sm">
+        {#if showHearts}
+          <div
+            class="pointer-events-none absolute right-16 top-0 text-accent"
+            aria-hidden="true"
+            data-testid="sent-hearts"
+          >
+            {#each hearts as heart, index (index)}
+              <span
+                class="flying-heart absolute bottom-0"
+                style:--flight="translate({heart.x}px, {heart.y}px) rotate({heart.tilt}deg)"
+                style:animation-delay="{index * 70}ms"
+                onanimationend={() => {
+                  if (index === hearts.length - 1) showHearts = false;
+                }}
+              >
+                <Heart size={heart.size} fill="currentColor" />
+              </span>
+            {/each}
+          </div>
+        {/if}
         <PrimaryButton
           class="border border-black/15"
+          data-send-heart=""
           onclick={sendHeart}
           loading={busy}
           disabled={!chaya.connected || !chaya.paired || awaitingHeartAck}
@@ -250,3 +281,31 @@
     </section>
   </div>
 {/if}
+
+<style>
+  .flying-heart {
+    animation: float-heart 1050ms ease-out both;
+  }
+
+  @keyframes float-heart {
+    from {
+      opacity: 0;
+      transform: scale(0.45);
+    }
+    15%,
+    55% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: var(--flight);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flying-heart {
+      animation-duration: 1ms;
+      visibility: hidden;
+    }
+  }
+</style>

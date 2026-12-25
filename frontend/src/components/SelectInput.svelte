@@ -13,7 +13,7 @@
 
 <select
   {value}
-  class={cn("form-control pr-8", className)}
+  class={cn("form-control max-w-40 pr-8", className)}
   onchange={(event) => {
     value = event.currentTarget.value;
     onchange?.(event);

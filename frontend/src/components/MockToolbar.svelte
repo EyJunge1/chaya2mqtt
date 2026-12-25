@@ -276,6 +276,11 @@
     };
   });
 
+  function clearDashboard() {
+    open = false;
+    pos = null;
+  }
+
   async function setScenario(scenario: { id: ScenarioId; path: string }) {
     busy = true;
     scenarioError = false;
@@ -290,6 +295,7 @@
       // Let the route guard see the new device mode before opening its page.
       await onChanged();
       router.navigate(scenario.path);
+      if (scenario.id === "sta-connected") clearDashboard();
     } catch {
       scenarioError = true;
     } finally {
@@ -297,6 +303,13 @@
     }
   }
 </script>
+
+<svelte:window
+  onclick={(event) => {
+    if (event.target instanceof Element && event.target.closest("[data-send-heart]"))
+      clearDashboard();
+  }}
+/>
 
 {#snippet sectionHeader(key: SectionKey, title: string)}
   <button

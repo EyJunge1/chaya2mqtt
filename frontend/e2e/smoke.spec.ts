@@ -216,6 +216,26 @@ test("settings save success shows toast @smoke", async ({ page }) => {
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
 
+test("confirmed send shows a temporary heart burst", async ({ page }) => {
+  await waitForAppReady(page);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const burst = page.getByTestId("sent-hearts");
+  await expect(burst).toHaveCount(0);
+  await page.getByRole("button", { name: /Send heart/i }).click();
+  await expect(page.getByText("Heart sent", { exact: true })).toBeVisible();
+  await expect(burst.locator("svg")).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "Open simulator" })).toBeVisible();
+  await expect(burst).toHaveCount(0);
+});
+
+test("failed send shows only the error toast", async ({ page, request }) => {
+  await resetMock(request, "heart-send-fail");
+  await waitForAppReady(page);
+  await page.getByRole("button", { name: /Send heart/i }).click();
+  await expect(page.getByText("Send failed", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("sent-hearts")).toHaveCount(0);
+});
+
 test("heart busy toast from simulator scenario @smoke", async ({ page, request }) => {
   await resetMock(request, "heart-busy");
   await waitForAppReady(page);
