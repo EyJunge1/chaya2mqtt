@@ -31,3 +31,4 @@ src/web/assets/web_ui_manifest.hpp
 out/
 baseline/
 .vscode/
+.zed/
