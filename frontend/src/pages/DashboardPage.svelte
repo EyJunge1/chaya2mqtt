@@ -238,6 +238,7 @@
       </dl>
       <div class="mx-auto w-full max-w-sm">
         <PrimaryButton
+          class="border border-black/15"
           onclick={sendHeart}
           loading={busy}
           disabled={!chaya.connected || !chaya.paired || awaitingHeartAck}

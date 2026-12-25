@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @font-face {
   font-family: Inter;
   src: url("./fonts/inter-latin.woff2") format("woff2");
@@ -11,6 +13,10 @@
 /* Palette — keep in sync with flasher/src/index.css and docs/webui/COLORS.md */
 
 @theme {
+  --color-tab-track: var(--ui-tab-track);
+  --color-tab-active: var(--ui-tab-active);
+  --color-outage: var(--ui-outage);
+  --color-outage-bg: var(--ui-outage-bg);
   --color-bg: var(--ui-bg);
   --color-surface: var(--ui-surface);
   --color-shell: var(--ui-shell);
@@ -37,7 +43,11 @@
   --ui-surface: #ffffff;
   --ui-shell: var(--ui-surface);
   --ui-workspace: var(--ui-bg);
-  --ui-surface-hover: #ebebeb;
+  --ui-surface-hover: #f5f5f5;
+  --ui-tab-track: #ebebeb;
+  --ui-tab-active: #fafafa;
+  --ui-outage: #b91c1c;
+  --ui-outage-bg: #fdefef;
   --ui-border: #d4d4d4;
   --ui-border-subtle: #e5e5e5;
   --ui-text: #262626;
@@ -48,7 +58,7 @@
   --ui-warning: #c9a400;
   --ui-status-ok: #00a156;
   --ui-muted: #525252;
-  --ui-ring: #e85a9b;
+  --ui-ring: #a3a3a3;
 }
 
 [data-theme="dark"] {
@@ -57,7 +67,11 @@
   --ui-surface: #141414;
   --ui-shell: var(--ui-surface);
   --ui-workspace: var(--ui-bg);
-  --ui-surface-hover: #222222;
+  --ui-surface-hover: #333333;
+  --ui-tab-track: #141414;
+  --ui-tab-active: #333333;
+  --ui-outage: #f0adad;
+  --ui-outage-bg: #4b1d1d;
   --ui-border: #333333;
   --ui-border-subtle: #1e1e1e;
   --ui-text: #f5f5f5;
@@ -68,11 +82,31 @@
   --ui-warning: #e4d67f;
   --ui-status-ok: #76d39e;
   --ui-muted: #b8b8b8;
-  --ui-ring: #ef7ab4;
+  --ui-ring: #666666;
 }
 
 @utility focus-ring {
-  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg;
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+}
+
+@utility control-focus {
+  @apply outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50;
+}
+
+@utility action-button {
+  @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-4 py-1 text-sm font-medium transition disabled:opacity-50;
+}
+
+@utility header-icon {
+  @apply inline-flex shrink-0 items-center justify-center rounded-lg bg-transparent text-muted transition-colors hover:bg-text/10 hover:text-text disabled:opacity-50 focus-ring;
+}
+
+@utility outline-control {
+  @apply rounded-lg border border-border bg-surface text-text shadow-xs transition hover:bg-surface-hover dark:bg-border/30 dark:hover:bg-border/50 control-focus;
+}
+
+@utility form-control {
+  @apply h-9 w-full min-w-0 rounded-lg border border-border bg-transparent px-3 py-1 text-base text-text shadow-xs transition-[color,box-shadow] placeholder:text-muted/50 disabled:opacity-50 md:text-sm dark:bg-border/30 control-focus;
 }
 
 html {
@@ -116,6 +150,11 @@ textarea,
 }
 
 @layer base {
+  button:enabled,
+  select:enabled {
+    cursor: pointer;
+  }
+
   input,
   button,
   select,

@@ -5,6 +5,52 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("chaya2mqtt.lang", "en"));
 });
 
+test("AP header fits on mobile and keeps preferences local", async ({ page, request }) => {
+  await resetMock(request, "ap-setup");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.addInitScript(() => localStorage.setItem("chaya2mqtt.theme", "light"));
+  await page.clock.install();
+  const settings: string[] = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname === "/api/settings") settings.push(req.method());
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Close simulator" }).click();
+  const title = page.locator("header h1");
+  await expect(title).toBeVisible();
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("banner").getByRole("button", { name: "Language" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await page.getByRole("banner").getByRole("button", { name: "Dunkel" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Allow the normal 400 ms preference debounce to elapse before checking for requests.
+  await page.clock.fastForward(1000);
+  expect(settings).toEqual([]);
+});
+
+test("long SSIDs and NTP chips fit on narrow screens", async ({ page, request }) => {
+  await resetMock(request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const ssid = "W".repeat(32);
+  await page.route("**/api/wifi/scan", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { status: "ready", aps: [{ ssid, rssi: -48, open: false }] } })
+      : route.continue(),
+  );
+  await page.goto("/wifi");
+  const network = page.getByRole("button", { name: new RegExp(ssid) });
+  await network.click();
+  await expect(page.getByTestId("wifi-ssid")).toHaveValue(ssid);
+  expect(await network.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const host = "w".repeat(48) + ".test";
+  await page.getByTestId("wifi-ntp-add").click();
+  await page.getByTestId("wifi-ntp-input").fill(host);
+  await page.getByTestId("wifi-ntp-confirm").click();
+  const chip = page.getByTestId("wifi-ntp-chip").filter({ hasText: host });
+  await expect(chip).toBeVisible();
+  expect(await chip.evaluate((el) => el.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+});
+
 test("wifi scan selection does not carry a password over to a different network", async ({
   page,
   request,

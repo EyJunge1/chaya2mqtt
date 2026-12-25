@@ -19,10 +19,7 @@
 <button
   disabled={disabled || loading}
   aria-busy={loading || undefined}
-  class={cn(
-    "w-full min-h-11 rounded-lg border border-outline bg-surface px-3 py-2 text-sm font-medium md:min-h-9 text-text-bright transition enabled:hover:bg-surface-hover disabled:opacity-50 focus-ring",
-    className,
-  )}
+  class={cn("action-button outline-control w-full", className)}
   {...rest}
 >
   <span class="inline-flex items-center justify-center gap-2">

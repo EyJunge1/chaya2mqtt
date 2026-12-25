@@ -13,10 +13,7 @@
 
 <select
   {value}
-  class={cn(
-    "w-full min-h-11 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-base text-text md:min-h-9 md:text-sm outline-none transition focus:border-accent",
-    className,
-  )}
+  class={cn("form-control pr-8", className)}
   onchange={(event) => {
     value = event.currentTarget.value;
     onchange?.(event);

@@ -9,6 +9,22 @@ test.beforeEach(async ({ page, request }) => {
   await resetMock(request);
 });
 
+test("MQTT values fit beside the sidebar and the broker input stacks on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/mqtt");
+  const broker = page.getByText("mqtts://mqtt.example.com:8883", { exact: true });
+  await expect(broker).toBeVisible();
+  await expect.poll(() => broker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const protocol = page.getByTestId("mqtt-proto-mqtt");
+  const input = fieldInput(page, "Broker");
+  await expect
+    .poll(async () => (await input.boundingBox())!.y)
+    .toBeGreaterThan((await protocol.boundingBox())!.y);
+});
+
 test("MQTT status reflects the active broker, not unsaved edits", async ({ page }) => {
   await page.goto("/mqtt");
   const activeBroker = page.getByText("mqtts://mqtt.example.com:8883", { exact: true });

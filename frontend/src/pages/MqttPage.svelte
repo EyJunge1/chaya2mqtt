@@ -402,10 +402,10 @@
     <Panel>
       <form class="space-y-3" onsubmit={(e) => void save(e)}>
         <Field label={i18n.t("mqtt.server")} hint={i18n.t("mqtt.server-hint")}>
-          <div class="flex items-stretch gap-2">
+          <div class="flex flex-col gap-2 min-[440px]:flex-row">
             <SegmentedControl
               compact
-              class="w-34"
+              class="min-[440px]:w-34"
               label={i18n.t("mqtt.protocol")}
               value={protocolOf(cfg.tls)}
               onChange={setProtocol}

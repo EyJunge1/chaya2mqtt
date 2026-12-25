@@ -150,7 +150,7 @@
       {/key}
     </p>
   </Panel>
-  <div class="min-h-11 md:min-h-9">
+  <div class="min-h-9">
     {#if status.state === "fail"}
       <PrimaryButton class="ui-reveal" loading={busy} onclick={() => void retry()}>
         {i18n.t("common.retry")}

@@ -9,7 +9,7 @@
   import { router } from "../nav/router.svelte.ts";
   import type { LiveState } from "../state/device.svelte.ts";
   import { cn } from "../ui/cn.ts";
-  import { ACTIVE_ACCENT, HOVER_SURFACE, ICON_WELL } from "../ui/styles.ts";
+  import { ACTIVE_ACCENT, ICON_WELL } from "../ui/styles.ts";
   import Alert from "./Alert.svelte";
   import IconButton from "./IconButton.svelte";
   import Link from "./Link.svelte";
@@ -61,7 +61,6 @@
       const origin = list.getBoundingClientRect();
       const rect = link.getBoundingClientRect();
       highlight.style.translate = `${rect.left - origin.left}px ${rect.top - origin.top}px`;
-      highlight.style.width = `${rect.width}px`;
       highlight.style.height = `${rect.height}px`;
       highlight.dataset.visible = "true";
     }
@@ -125,10 +124,10 @@
     }
   }
 
-  function navClass(active: boolean, iconOnly: boolean): string {
+  function navClass(active: boolean): string {
     return cn(
       "relative z-10 flex items-center rounded-[0.5rem] text-sm font-medium transition-colors focus-ring",
-      iconOnly ? "size-10 justify-center" : "px-2.5 py-2",
+      "px-2.5 py-2 md:h-10 md:overflow-hidden md:px-3",
       active ? ACTIVE_ACCENT : "text-text hover:text-text-bright",
     );
   }
@@ -198,16 +197,13 @@
     <aside
       id="desktop-sidebar"
       class={cn(
-        "hidden h-full shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:flex",
+        "hidden h-full shrink-0 flex-col overflow-hidden transition-[width] duration-250 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none md:flex",
         collapsed ? "w-16" : "w-[268px]",
       )}
     >
       <Link
         href="/"
-        class={cn(
-          "my-2 flex h-13 shrink-0 items-center transition hover:opacity-90 focus-ring",
-          collapsed ? "justify-center" : "ps-5.5 pe-3",
-        )}
+        class="my-2 flex h-13 shrink-0 items-center overflow-hidden ps-4 transition-opacity hover:opacity-90 focus-ring"
         aria-label={i18n.t("nav.dashboard")}
         title={i18n.t("app.title")}
       >
@@ -215,7 +211,7 @@
           <Heart size={18} fill="currentColor" />
         </span>
         <span
-          class="sidebar-label ms-2 min-w-0 truncate text-[0.9375rem] font-semibold text-text-bright"
+          class="sidebar-label ms-4 shrink-0 whitespace-nowrap text-[0.9375rem] font-semibold text-text-bright"
           class:label-hidden={collapsed}
           aria-hidden={collapsed}
         >
@@ -275,12 +271,13 @@
           data-testid="header-bar"
           class={cn(
             "flex w-full items-center gap-2 md:min-h-13",
+            hideSidebar && "max-[420px]:flex-wrap",
             hideSidebar ? CONTENT_SHELL : "px-3 md:ps-6 md:pe-4",
           )}
         >
           {#if !hideSidebar}
             <IconButton
-              class="size-9 md:hidden"
+              class="md:hidden"
               onclick={openMobileSidebar}
               aria-label={i18n.t("nav.expand")}
               aria-controls="mobile-sidebar"
@@ -292,7 +289,6 @@
               <IconButton
                 type="button"
                 data-testid="sidebar-collapse-toggle"
-                class="size-9 rounded-lg"
                 onclick={() => (collapsed = !collapsed)}
                 aria-label={collapsed ? i18n.t("nav.expand") : i18n.t("nav.collapse")}
                 title={collapsed ? i18n.t("nav.expand") : i18n.t("nav.collapse")}
@@ -330,21 +326,23 @@
             <Link
               href="/"
               data-testid="wifi-test-back"
-              class={cn(
-                "focus-ring inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition",
-                HOVER_SURFACE,
-              )}
+              class="inline-flex size-9 shrink-0 items-center justify-center outline-control"
               aria-label={i18n.t("nav.back")}
               title={i18n.t("nav.back")}
             >
               <ArrowLeft size={18} aria-hidden="true" />
             </Link>
           {/if}
-          <h1 class="min-w-0 flex-1 truncate text-base font-semibold text-text-bright">
+          <h1
+            class={cn(
+              "min-w-0 flex-1 truncate text-base font-semibold text-text-bright",
+              hideSidebar && "max-[420px]:order-last max-[420px]:basis-full",
+            )}
+          >
             {title}
           </h1>
-          <div class="shrink-0">
-            <ShellUtilityButtons showLanguage={mode === "ap"} />
+          <div class="ms-auto shrink-0">
+            <ShellUtilityButtons apMode={mode === "ap"} />
           </div>
         </div>
         {#if live === "reconnecting"}
@@ -381,9 +379,13 @@
         aria-label={i18n.t("nav.settings")}
         class="mt-5 space-y-0.5 md:mt-[1.375rem]"
       >
-        {#if !iconOnly}
-          <h2 class="px-2.5 pb-1 text-xs font-semibold text-muted">{i18n.t("nav.settings")}</h2>
-        {/if}
+        <h2
+          class="sidebar-label overflow-hidden whitespace-nowrap px-2.5 pb-1 text-xs font-semibold text-muted md:px-3"
+          class:label-hidden={iconOnly}
+          aria-hidden={iconOnly}
+        >
+          {i18n.t("nav.settings")}
+        </h2>
         {#each settingsChildren as item (item.to)}
           {@render NavItemLink(item, updateAvailable, iconOnly, onSelect)}
         {/each}
@@ -407,7 +409,7 @@
     end
     title={label}
     aria-label={showDot ? `${label} (${i18n.t("dashboard.update-available-title")})` : label}
-    class={navClass(active, iconOnly)}
+    class={navClass(active)}
     onclick={onSelect}
   >
     <span class="relative inline-flex shrink-0">
@@ -418,7 +420,7 @@
       {/if}
     </span>
     <span
-      class="sidebar-label ms-3 flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
+      class="sidebar-label ms-3 flex shrink-0 items-center gap-2 whitespace-nowrap"
       class:label-hidden={iconOnly}
       aria-hidden={iconOnly}
     >
@@ -435,15 +437,8 @@
     border-color: var(--ui-border-subtle);
   }
 
-  .sidebar-label {
-    max-width: 13rem;
-  }
-
   .sidebar-label.label-hidden {
-    max-width: 0;
-    margin-inline: 0;
     opacity: 0;
-    translate: -0.5rem 0;
     pointer-events: none;
   }
 
@@ -465,7 +460,7 @@
 
   .sidebar-highlight {
     position: absolute;
-    inset: 0 auto auto 0;
+    inset: 0 0 auto;
     border-radius: 0.5rem;
     background: var(--ui-surface-hover);
     pointer-events: none;
@@ -478,11 +473,11 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .sidebar-label {
-      transition:
-        opacity 160ms ease,
-        translate 200ms ease,
-        max-width 220ms ease,
-        margin 220ms ease;
+      transition: opacity 130ms ease-out 90ms;
+    }
+
+    .sidebar-label.label-hidden {
+      transition: opacity 90ms ease-in;
     }
 
     .sidebar-highlight {
@@ -493,7 +488,6 @@
       transition:
         opacity 150ms ease,
         translate 200ms cubic-bezier(0.22, 1, 0.36, 1),
-        width 200ms ease,
         height 200ms ease;
     }
 

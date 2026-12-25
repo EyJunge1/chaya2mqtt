@@ -20,6 +20,43 @@ test("app boots and navigates @smoke", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
 });
 
+test("desktop sidebar keeps logo and icons anchored throughout both transitions", async ({
+  page,
+}) => {
+  await waitForAppReady(page);
+  const sidebar = page.locator("#desktop-sidebar");
+  await expect(sidebar).toBeVisible();
+  const positions = () =>
+    sidebar.locator("a svg").evaluateAll((icons) =>
+      icons.map((icon) => {
+        const { x, y } = icon.getBoundingClientRect();
+        return [x, y];
+      }),
+    );
+  const initial = await positions();
+  expect(initial.length).toBeGreaterThan(1);
+  for (const width of [64, 268]) {
+    await page.getByTestId("sidebar-collapse-toggle").click();
+    await sidebar.evaluate((el) => {
+      for (const animation of el.getAnimations({ subtree: true })) {
+        animation.pause();
+        animation.currentTime = 80;
+      }
+    });
+    expect(await positions()).toEqual(initial);
+    await sidebar.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()));
+    await expect(sidebar).toHaveCSS("width", `${width}px`);
+    if (width === 64) {
+      const link = sidebar.getByRole("link", { name: "MQTT" });
+      await expect(link).toHaveCSS("width", "40px");
+      await expect(link).toHaveCSS("height", "40px");
+      const box = await link.locator("svg").boundingBox();
+      expect(box!.x + box!.width / 2).toBe(width / 2);
+    }
+    expect(await positions()).toEqual(initial);
+  }
+});
+
 test("mobile sidebar opens from the header and closes after navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await waitForAppReady(page);
