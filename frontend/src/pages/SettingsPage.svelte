@@ -341,6 +341,7 @@
           <Field label={i18n.t("settings.reset-days")} hint={i18n.t("settings.reset-hint")}>
             <TextInput
               type="number"
+              class="max-w-40"
               min={0}
               max={30}
               bind:value={settings.resetDays}
