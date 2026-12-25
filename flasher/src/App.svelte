@@ -138,7 +138,12 @@
   >
     <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
       <a href="./" class="focus-ring flex items-center gap-3 rounded-lg" aria-label="Chaya2MQTT">
-        <Heart size={24} class="text-accent" fill="currentColor" aria-hidden="true" />
+        <span
+          class="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent md:size-8 md:rounded-lg"
+          aria-hidden="true"
+        >
+          <Heart size={16} class="md:size-4.5" fill="currentColor" />
+        </span>
         <span>
           <span class="block text-base font-bold leading-none text-text-bright">Chaya2MQTT</span>
           <span
