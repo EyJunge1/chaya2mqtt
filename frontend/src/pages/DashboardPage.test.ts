@@ -69,14 +69,14 @@ describe("DashboardPage", () => {
         (node) => node.dataset.homeTile,
       );
     await click("Customize statistics");
-    const handle = screen.getByRole("button", { name: "Half width: Last 7 Days" });
+    const handle = screen.getByRole("button", { name: "2×2: Last 7 Days" });
     Object.defineProperty(handle, "setPointerCapture", { value: vi.fn() });
     await fireEvent.pointerDown(handle, { isPrimary: true, button: 0, pointerId: 1, clientX: 240 });
     await fireEvent.pointerMove(handle, { pointerId: 1, clientX: 160 });
     expect(handle.closest("[data-home-tile]")).not.toHaveClass("col-span-2");
     await fireEvent.pointerUp(handle, { pointerId: 1, clientX: 160 });
     await fireEvent.click(handle, { detail: 1 });
-    expect(handle).toHaveAccessibleName("Full width: Last 7 Days");
+    expect(handle).toHaveAccessibleName("2×1: Last 7 Days");
     expect(screen.queryByRole("button", { name: /^Move (up|down):/ })).toBeNull();
     await fireEvent.keyDown(screen.getByRole("button", { name: "Move: Last 7 Days" }), {
       key: "ArrowUp",

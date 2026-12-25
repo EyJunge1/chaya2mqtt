@@ -2,7 +2,7 @@
 
 [← App](README.md) · [Docs hub](../README.md)
 
-Broker session, TLS, reconnect backoff, LWT. Heart topics: [HEARTS.md](HEARTS.md).
+Broker session, TLS, reconnect backoff, LWT. See the [MQTT topic and command reference](MQTT_COMMANDS.md) for payloads and Mosquitto examples, or [HEARTS.md](HEARTS.md) for the send flow.
 Code: [`src/mqtt/`](../../src/mqtt/).
 
 ## Session

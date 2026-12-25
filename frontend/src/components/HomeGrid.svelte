@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     ChartColumn,
-    ChartLine,
     Hash,
     Check,
     GripVertical,
@@ -9,7 +8,6 @@
     Minus,
     Plus,
     RotateCcw,
-    MoveDiagonal2,
   } from "@lucide/svelte";
   import { i18n } from "../i18n/i18n.svelte.ts";
   import type { HeartStats as Stats } from "../api/types.ts";
@@ -18,7 +16,7 @@
   let { stats }: { stats: Stats } = $props();
   const tiles = ["total", "streak", "week", "last"] as const;
   type Tile = (typeof tiles)[number];
-  type Widget = { id: number; tile: Tile; wide: boolean; chart: boolean };
+  type Widget = { id: number; tile: Tile; wide: boolean; tall?: boolean; chart: boolean };
   const key = "home.stats.v2";
   function widget(tile: Tile, id: number): Widget {
     return { id, tile, wide: tile === "week", chart: true };
@@ -36,7 +34,8 @@
             Number.isSafeInteger(item?.id) &&
             tiles.includes(item.tile) &&
             typeof item.wide === "boolean" &&
-            typeof item.chart === "boolean",
+            typeof item.chart === "boolean" &&
+            (item.tall === undefined || typeof item.tall === "boolean"),
         ) &&
         new Set(saved.map((item) => item.id)).size === saved.length
       )
@@ -74,10 +73,8 @@
     while (layout.some((item) => item.id === id)) id++;
     save([...layout, widget(tile, id)]);
   }
-  function toggle(item: Widget, field: "wide" | "chart") {
-    save(
-      layout.map((entry) => (entry.id === item.id ? { ...entry, [field]: !entry[field] } : entry)),
-    );
+  function toggleChart(item: Widget) {
+    save(layout.map((entry) => (entry.id === item.id ? { ...entry, chart: !entry.chart } : entry)));
   }
   function move(from: number, to: number) {
     const order = [...layout];
@@ -85,16 +82,49 @@
     order.splice(to, 0, ...order.splice(from, 1));
     save(order);
   }
+  type Size = 1 | 2 | 4;
   let start: { item: Widget; x: number; y: number } | null = null;
-  let preview = $state<number | null>(null);
+  let preview = $state<{ id: number; size: Size } | null>(null);
   let dragged = false;
+  function hasGraphSizes(item: Widget) {
+    return item.tile === "total" || item.tile === "week";
+  }
+  function size(item: Widget): Size {
+    if (!item.wide) return 1;
+    return hasGraphSizes(item) && item.tall ? 4 : 2;
+  }
+  function displaySize(item: Widget) {
+    return preview?.id === item.id ? preview.size : size(item);
+  }
+  function nextSize(item: Widget): Size {
+    if (!item.wide) return 2;
+    return hasGraphSizes(item) && !item.tall ? 4 : 1;
+  }
+  function resizeLabel(item: Widget) {
+    if (!hasGraphSizes(item)) return i18n.t(item.wide ? "home.small" : "home.wide");
+    return { 1: "1×1", 2: "2×1", 4: "2×2" }[nextSize(item)];
+  }
+  function resize(item: Widget, targetSize: Size) {
+    save(
+      layout.map((entry) =>
+        entry.id === item.id ? { ...entry, wide: targetSize !== 1, tall: targetSize === 4 } : entry,
+      ),
+    );
+  }
   function sizeAt(event: PointerEvent) {
     if (!start) return;
+    const { item } = start;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
     const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
     if (Math.abs(delta) > 6) dragged = true;
-    preview = (start.item.wide ? delta < -20 : delta > 20) ? start.item.id : null;
+    let next = size(item);
+    if (hasGraphSizes(item)) {
+      if (dx < -20) next = 1;
+      else if (dy > 20) next = 4;
+      else if ((item.tall && dy < -20) || (!item.wide && dx > 20)) next = 2;
+    } else if (item.wide ? delta < -20 : delta > 20) next = nextSize(item);
+    preview = { id: item.id, size: next };
   }
   function stopResize() {
     start = preview = null;
@@ -161,9 +191,10 @@
         data-home-tile={item.tile}
         data-index={index}
         class={[
-          "relative min-w-0 rounded-xl",
-          item.wide !== (preview === item.id) && "col-span-2",
-          editing && "bg-tab-track pb-8 ring-1 ring-border",
+          "relative min-w-0 self-start rounded-xl",
+          displaySize(item) !== 1 && "col-span-2",
+          displaySize(item) === 4 && "row-span-2",
+          editing && "bg-tab-track ring-1 ring-border",
           target === index && "ring-2 ring-accent",
           dragging === index && "opacity-60",
         ]}
@@ -204,17 +235,15 @@
             >
               <GripVertical size={18} />
             </button>
-            {#if item.tile !== "last"}
+            {#if item.tile === "streak"}
               <button
                 type="button"
                 class={action}
                 aria-label={`${label(item.tile)}: ${i18n.t(item.chart ? "stats.numbers" : "stats.chart")}`}
                 title={i18n.t(item.chart ? "stats.numbers" : "stats.chart")}
-                onclick={() => toggle(item, "chart")}
+                onclick={() => toggleChart(item)}
               >
-                {#if item.chart}<Hash size={17} />{:else if item.tile === "week"}<ChartLine
-                    size={17}
-                  />{:else}<ChartColumn size={17} />{/if}
+                {#if item.chart}<Hash size={17} />{:else}<ChartColumn size={17} />{/if}
               </button>
             {/if}
             <button
@@ -230,15 +259,15 @@
         <HeartStats
           {stats}
           tile={item.tile}
-          chart={item.chart}
-          compact={item.tile === "week" && item.wide === (preview === item.id)}
+          chart={hasGraphSizes(item) ? displaySize(item) !== 1 : item.chart}
+          tall={displaySize(item) === 4}
         />
         {#if editing}
           <button
             type="button"
-            class="focus-ring absolute right-0 bottom-0 grid h-8 w-10 touch-none cursor-nwse-resize place-items-center rounded-lg text-accent select-none hover:bg-accent/10"
-            aria-label={`${i18n.t(item.wide ? "home.small" : "home.wide")}: ${label(item.tile)}`}
-            title={i18n.t(item.wide ? "home.small" : "home.wide")}
+            class="focus-ring absolute right-0 bottom-0 grid size-9 touch-none cursor-nwse-resize place-items-end rounded-lg p-1 text-muted select-none hover:text-accent active:text-accent"
+            aria-label={`${resizeLabel(item)}: ${label(item.tile)}`}
+            title={resizeLabel(item)}
             onpointerdown={(event) => {
               if (!event.isPrimary || event.button !== 0) return;
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -251,16 +280,24 @@
             onpointerup={(event) => {
               if (start?.item.id !== item.id) return;
               sizeAt(event);
-              if (preview === item.id) toggle(item, "wide");
+              if (preview?.id === item.id && preview.size !== size(item))
+                resize(item, preview.size);
               stopResize();
             }}
             onpointercancel={stopResize}
             onlostpointercapture={stopResize}
             onclick={(event) => {
-              if (!dragged || event.detail === 0) toggle(item, "wide");
+              if (!dragged || event.detail === 0) resize(item, nextSize(item));
             }}
           >
-            <MoveDiagonal2 size={18} aria-hidden="true" />
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path
+                d="M2 10 10 2 M7 10 10 7"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
           </button>
         {/if}
       </div>

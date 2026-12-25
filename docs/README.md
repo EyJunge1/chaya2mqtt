@@ -27,7 +27,7 @@ Short guides to install, use, and develop Chaya2MQTT.
 
 | Area | Guides |
 | --- | --- |
-| Connectivity | [Wi-Fi](./app/WIFI.md) · [MQTT](./app/MQTT.md) · [TLS](./app/TLS.md) |
+| Connectivity | [Wi-Fi](./app/WIFI.md) · [MQTT](./app/MQTT.md) · [MQTT commands](./app/MQTT_COMMANDS.md) · [TLS](./app/TLS.md) |
 | Pairing and messages | [Identity](./app/IDENTITY.md) · [Hearts](./app/HEARTS.md) |
 | Device behavior | [Display](./app/DISPLAY.md) · [Power](./app/POWER.md) · [Button, LED, and audio](./app/UX.md) |
 | Maintenance | [OTA](./app/OTA.md) · [Storage](./app/NVS.md) · [Factory reset](./app/FACTORY_RESET.md) · [Security](./app/SECURITY.md) |

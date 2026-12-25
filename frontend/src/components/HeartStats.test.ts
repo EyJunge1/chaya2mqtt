@@ -69,18 +69,18 @@ it("shows both weekly point values on hover, focus and tap, including overlappin
 it("shows daily totals on hover, focus and tap", async () => {
   setLanguage("en");
   render(HeartStats, { stats, tile: "total" });
-  const bars = screen.getAllByRole("button", { name: /^Total Hearts: .*202[56]/ });
-  await fireEvent.mouseEnter(bars[5]);
+  const points = screen.getAllByRole("button", { name: /^Total Hearts: .*202[56]/ });
+  await fireEvent.mouseEnter(points[5]);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Dec 31, 2025 · 9 hearts");
-  await fireEvent.mouseLeave(bars[5]);
+  await fireEvent.mouseLeave(points[5]);
   expect(screen.queryByRole("tooltip")).toBeNull();
-  await fireEvent.focus(bars[2]);
+  await fireEvent.focus(points[2]);
   expect(screen.getByRole("tooltip")).toHaveTextContent("1 heart");
-  await fireEvent.click(bars[1]);
+  await fireEvent.click(points[1]);
   expect(screen.getByRole("tooltip")).toHaveTextContent("0 hearts");
-  await fireEvent.mouseEnter(bars[0]);
+  await fireEvent.mouseEnter(points[0]);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Unknown");
-  await fireEvent.keyDown(bars[0], { key: "Escape" });
+  await fireEvent.keyDown(points[0], { key: "Escape" });
   expect(screen.queryByRole("tooltip")).toBeNull();
 });
 
@@ -88,14 +88,20 @@ it("remembers independent display modes and distinguishes zero from missing data
   setLanguage("en");
   const view = render(HomeGrid, { stats });
   const button = (name: string) => screen.getByRole("button", { name });
-  expect(screen.getByRole("group", { name: "Hearts per day · last 7 days" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Total Hearts: Numbers" })).toBeNull();
-  await fireEvent.click(button("Customize statistics"));
-  await fireEvent.click(button("Total Hearts: Numbers"));
   expect(screen.queryByRole("group")).toBeNull();
-  await fireEvent.click(button("Last 7 Days: Numbers"));
-  expect(button("Dec 27, 2025 · Received: 0 · Sent: 0").textContent).toContain("0");
-  expect(button("Dec 26, 2025 · Unknown").textContent).toContain("—");
+  expect(screen.getByText("45")).toBeVisible();
+  await fireEvent.click(button("Customize statistics"));
+  expect(screen.queryByRole("button", { name: "Total Hearts: Numbers" })).toBeNull();
+  await fireEvent.click(button("2×1: Total Hearts"));
+  const graph = screen.getByRole("group", { name: "Hearts per day · last 7 days" });
+  expect(graph.querySelector("path[stroke-linejoin]")?.getAttribute("d")).toContain("M11 8");
+  await fireEvent.click(button("2×2: Total Hearts"));
+  expect(graph.closest("[data-home-tile]")).toHaveClass("row-span-2");
+  await fireEvent.click(button("2×2: Last 7 Days"));
+  expect(button("1×1: Last 7 Days").closest("[data-home-tile]")).toHaveClass("row-span-2");
+  await fireEvent.click(button("1×1: Last 7 Days"));
+  expect(screen.getByText("10")).toBeVisible();
+  expect(screen.getByText(/Sent · 5\/7 days/)).toBeVisible();
   await fireEvent.click(button("Add: Total Hearts"));
   await fireEvent.click(button("Done"));
   expect(screen.getAllByRole("heading", { name: "Total Hearts" })).toHaveLength(2);
@@ -103,15 +109,26 @@ it("remembers independent display modes and distinguishes zero from missing data
   view.unmount();
   render(HomeGrid, { stats });
   await fireEvent.click(button("Customize statistics"));
-  expect(button("Total Hearts: Numbers")).toBeTruthy();
-  expect(button("Total Hearts: Chart")).toBeTruthy();
-  expect(button("Last 7 Days: Chart")).toBeTruthy();
+  expect(button("1×1: Total Hearts")).toBeTruthy();
+  expect(button("2×1: Total Hearts")).toBeTruthy();
+  expect(button("2×1: Last 7 Days")).toBeTruthy();
   await fireEvent.click(button("Heart Streak: Numbers"));
   expect(button("Heart Streak: Chart")).toBeTruthy();
-  await fireEvent.click(button("Total Hearts: Chart"));
+  await fireEvent.click(button("2×1: Total Hearts"));
   expect(screen.getAllByRole("group")).toHaveLength(2);
   await fireEvent.click(screen.getAllByRole("button", { name: "Hide: Total Hearts" })[0]);
   expect(screen.getByRole("group")).toBeTruthy();
+});
+
+it("distinguishes no weekly data from zero sent hearts", async () => {
+  const { rerender } = render(HeartStats, {
+    stats: { ...stats, day: 0 },
+    tile: "week",
+    chart: false,
+  });
+  expect(screen.getByText("—")).toBeVisible();
+  await rerender({ stats: { ...stats, days: Array(7).fill([3, 0]) }, tile: "week", chart: false });
+  expect(screen.getByText("0")).toBeVisible();
 });
 
 it("does not invent dates or counts before synchronization", () => {
