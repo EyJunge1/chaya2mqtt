@@ -5,10 +5,26 @@
 #include "constants.hpp"
 #include "web/admin_restart_pure.hpp"
 #include "web/host_validate.hpp"
+#include "web/json_string.hpp"
 #include "web/spa_asset_lookup.hpp"
 #include "web/sse_dirty_pure.hpp"
 #include "web/sse_send_pure.hpp"
 #include "web/wifi_status_cache_pure.hpp"
+
+void test_json_string_copy() {
+    JsonDocument doc;
+    TEST_ASSERT_FALSE(deserializeJson(doc, R"(["en","de\u0000x","abc",42,""])"));
+    char out[3]{};
+    TEST_ASSERT_TRUE(adminCopyJsonString(doc[0], out, sizeof(out)));
+    TEST_ASSERT_FALSE(adminCopyJsonString(doc[1], out, sizeof(out)));
+    char larger[8]{};
+    TEST_ASSERT_FALSE(adminCopyJsonString(doc[1], larger, sizeof(larger)));
+    TEST_ASSERT_FALSE(adminCopyJsonString(doc[2], out, sizeof(out)));
+    TEST_ASSERT_FALSE(adminCopyJsonString(doc[3], out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("en", out);
+    TEST_ASSERT_TRUE(adminCopyJsonString(doc[4], out, sizeof(out)));
+    TEST_ASSERT_EQUAL_STRING("", out);
+}
 
 void test_ui_pref_syntax() {
     TEST_ASSERT_TRUE(uiLangSyntaxOk("de"));
@@ -111,8 +127,13 @@ void test_sse_tick_select_bits() {
 }
 
 void test_sse_redirty_domains() {
-    // RC-WEB-04: failed serialize/send marks these domain bits, which must cover kSseAll.
-    TEST_ASSERT_EQUAL_UINT32(kSseAll, kSseChaya | kSseWifi | kSseMqtt | kSseOta | kSseDevice);
+    const uint32_t apWork = sseTickMaskForApMode(kSseAll, true);
+    TEST_ASSERT_EQUAL_UINT32(kSseWifi | kSseDevice, sseTickForcedBits(kSseAll, apWork, 0U));
+    TEST_ASSERT_EQUAL_UINT32(kSseAll, sseTickForcedBits(kSseAll, kSseAll, 0U));
+    const uint32_t selected = kSseWifi | kSseOta | kSseDevice;
+    TEST_ASSERT_EQUAL_UINT32(0U, sseTickForcedBits(selected, selected, 0U));
+    TEST_ASSERT_EQUAL_UINT32(kSseOta, sseTickForcedBits(selected, selected, kSseOta));
+    TEST_ASSERT_EQUAL_UINT32(kSseWifi, sseTickForcedBits(selected, apWork, kSseWifi | kSseOta));
 }
 
 void test_web_admin_restart_blocked() {
@@ -235,6 +256,7 @@ void test_wifi_sta_net_resolve_stores_disconnected() {
 
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_json_string_copy);
     RUN_TEST(test_ui_pref_syntax);
     RUN_TEST(test_settings_range_helpers);
     RUN_TEST(test_host_validate);

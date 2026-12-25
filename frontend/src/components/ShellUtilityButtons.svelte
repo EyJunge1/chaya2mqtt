@@ -8,12 +8,10 @@
   import { themeView } from "../theme/theme.svelte.ts";
   import { toggleTheme, type ThemePreference } from "../theme/store.ts";
   import { cn } from "../ui/cn.ts";
-  import { HOVER_SURFACE } from "../ui/styles.ts";
   import { GITHUB_REPO_URL } from "./github.ts";
   import GithubIcon from "./GithubIcon.svelte";
 
-  let { class: className = "", showLanguage = false }: { class?: string; showLanguage?: boolean } =
-    $props();
+  let { class: className = "", apMode = false }: { class?: string; apMode?: boolean } = $props();
 
   const CYCLE: ThemePreference[] = ["system", "light", "dark"];
 
@@ -28,15 +26,9 @@
   );
   const langLabel = $derived(i18n.language.toUpperCase());
 
-  const btn = cn(
-    "focus-ring inline-flex shrink-0 items-center justify-center rounded-lg text-muted transition",
-    HOVER_SURFACE,
-  );
-
   function onCycleLanguage() {
     if (settingsUiBusy.value) return;
     cycleLanguage();
-    persistUiPrefsDebounced();
   }
 
   function onToggleTheme(event: MouseEvent) {
@@ -45,7 +37,7 @@
 
     const apply = () => {
       flushSync(toggleTheme);
-      persistUiPrefsDebounced();
+      if (!apMode) persistUiPrefsDebounced();
     };
     const nextIsDark =
       nextPreference === "dark" ||
@@ -82,12 +74,12 @@
 </script>
 
 <div class={cn("flex items-center gap-1", className)}>
-  {#if showLanguage}
+  {#if apMode}
     <button
       type="button"
       onclick={onCycleLanguage}
       disabled={settingsUiBusy.value}
-      class={cn(btn, "h-10 w-17 gap-1.5")}
+      class="header-icon h-9 w-17 gap-1.5"
       aria-label={i18n.t("nav.language")}
       title={`${i18n.t("nav.language")}: ${langLabel}`}
     >
@@ -99,7 +91,7 @@
     type="button"
     onclick={onToggleTheme}
     disabled={settingsUiBusy.value}
-    class={cn(btn, "size-10 md:size-9")}
+    class="header-icon size-9"
     aria-label={themeLabel}
     title={themeLabel}
   >
@@ -113,7 +105,7 @@
     href={GITHUB_REPO_URL}
     target="_blank"
     rel="noopener noreferrer"
-    class={cn(btn, "size-10 md:size-9")}
+    class="header-icon size-9"
     title={i18n.t("nav.github")}
     aria-label={i18n.t("nav.github")}
   >

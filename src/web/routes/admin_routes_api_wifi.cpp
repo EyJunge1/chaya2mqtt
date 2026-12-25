@@ -295,6 +295,9 @@ void handleApiWifiConnectRetryPost(AsyncWebServerRequest *req, JsonVariant &json
     if (!adminJsonRequireObject(req, json)) {
         return;
     }
+    if (wifiDestructivePathBlocked(req)) {
+        return;
+    }
     if (wlanGetWifiConnectionTestState() != WlanWifiConnectionTestState::Fail) {
         sendErr(req, 400, "not_fail");
         return;

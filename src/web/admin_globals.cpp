@@ -1,6 +1,7 @@
 #include "admin_globals.hpp"
 
 #include "constants.hpp"
+#include "json_string.hpp"
 
 #include <Arduino.h>
 #include <climits>
@@ -81,14 +82,9 @@ auto adminOptionalJsonString(JsonVariantConst obj, const char *name, char *out, 
     if (v.isUnbound()) {
         return std::optional<std::monostate>{};
     }
-    if (!v.is<const char *>()) {
+    if (!adminCopyJsonString(v, out, outLen)) {
         return std::unexpected(AdminJsonError::Invalid);
     }
-    const char *s = v.as<const char *>();
-    if (s == nullptr || strlen(s) >= outLen) {
-        return std::unexpected(AdminJsonError::Invalid);
-    }
-    strlcpy(out, s, outLen);
     return std::optional<std::monostate>{std::monostate{}};
 }
 

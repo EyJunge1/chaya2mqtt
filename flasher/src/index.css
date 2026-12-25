@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: Inter;
+  src: url("../../frontend/src/fonts/inter-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: optional;
+}
+
 /* Palette — keep in sync with frontend/src/index.css and docs/webui/COLORS.md */
 
 @theme {
@@ -7,6 +15,8 @@
   --color-surface: var(--ui-surface);
   --color-surface-hover: var(--ui-surface-hover);
   --color-border: var(--ui-border);
+  --color-outline: var(--ui-border-subtle);
+  --color-accent-ink: var(--ui-accent-ink);
   --color-text: var(--ui-text);
   --color-text-bright: var(--ui-text-bright);
   --color-accent: var(--ui-accent);
@@ -15,32 +25,17 @@
   --color-status-ok: var(--ui-status-ok);
   --color-muted: var(--ui-muted);
   --color-ring: var(--ui-ring);
-  --shadow-elevated: 0 12px 40px rgb(0 0 0 / 0.35);
   --shadow-dialog: 0 20px 60px rgb(0 0 0 / 0.45);
 }
 
-[data-theme="light"] {
-  color-scheme: light;
-  --ui-bg: #f5f5f5;
-  --ui-surface: #ffffff;
-  --ui-surface-hover: #f5f5f5;
-  --ui-border: #d4d4d4;
-  --ui-text: #262626;
-  --ui-text-bright: #262626;
-  --ui-accent: #e85a9b;
-  --ui-danger: #ef4444;
-  --ui-warning: #c9a400;
-  --ui-status-ok: #00a156;
-  --ui-muted: #525252;
-  --ui-ring: #e85a9b;
-}
-
-[data-theme="dark"] {
+:root {
   color-scheme: dark;
   --ui-bg: #0a0a0a;
   --ui-surface: #141414;
   --ui-surface-hover: #333333;
   --ui-border: #333333;
+  --ui-border-subtle: #1e1e1e;
+  --ui-accent-ink: #171717;
   --ui-text: #f5f5f5;
   --ui-text-bright: #f5f5f5;
   --ui-accent: #ef7ab4;
@@ -48,11 +43,31 @@
   --ui-warning: #e4d67f;
   --ui-status-ok: #76d39e;
   --ui-muted: #b8b8b8;
-  --ui-ring: #ef7ab4;
+  --ui-ring: #666666;
 }
 
 @utility focus-ring {
-  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-bg;
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+}
+
+@utility control-focus {
+  @apply outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50;
+}
+
+@utility action-button {
+  @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-4 py-1 text-sm font-medium transition disabled:opacity-50;
+}
+
+@utility outline-control {
+  @apply rounded-lg border border-border bg-border/30 text-text shadow-xs transition hover:bg-border/50 disabled:hover:bg-border/30 control-focus;
+}
+
+@utility primary-button {
+  @apply action-button w-full bg-accent text-accent-ink enabled:hover:bg-accent/90 focus-ring;
+}
+
+@utility secondary-button {
+  @apply action-button outline-control w-full;
 }
 
 html {
@@ -70,21 +85,30 @@ body {
   background: var(--ui-bg);
   color: var(--ui-text);
   font-family:
+    Inter,
     system-ui,
     -apple-system,
     Segoe UI,
     Roboto,
     sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   text-rendering: optimizeLegibility;
 }
 
-button,
-input {
-  font: inherit;
+@layer base {
+  button:enabled {
+    cursor: pointer;
+  }
+
+  input,
+  button {
+    font: inherit;
+  }
 }
 
-a {
-  color: inherit;
+:where(svg.lucide[stroke-width="2"]) {
+  stroke-width: 1.75;
 }
 
 #root {

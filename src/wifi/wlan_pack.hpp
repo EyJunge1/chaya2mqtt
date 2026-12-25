@@ -72,31 +72,28 @@ inline auto wlanUnpackConfigV2(const PackedWifiConfigV2 &pk, WlanConfig *cfg) ->
         return false;
     }
     wlanConfigClear(cfg);
-    PackedWifiConfigV2 local = pk;
-    local.ssid[sizeof(local.ssid) - 1U] = '\0';
-    local.pass[sizeof(local.pass) - 1U] = '\0';
-    local.ntp1[sizeof(local.ntp1) - 1U] = '\0';
-    local.ntp2[sizeof(local.ntp2) - 1U] = '\0';
-    if (local.ssid[0] == '\0' || strnlen(local.ssid, sizeof(local.ssid)) >= sizeof(local.ssid) ||
-        strnlen(local.pass, sizeof(local.pass)) >= sizeof(local.pass)) {
+    if (pk.ssid[0] == '\0' || strnlen(pk.ssid, sizeof(pk.ssid)) >= sizeof(pk.ssid) ||
+        strnlen(pk.pass, sizeof(pk.pass)) >= sizeof(pk.pass)) {
         return false;
     }
-    wlanConfigCopyStr(cfg->ssid, sizeof(cfg->ssid), local.ssid);
-    wlanConfigCopyStr(cfg->pass, sizeof(cfg->pass), local.pass);
-    cfg->mode = (local.mode == std::to_underlying(WlanIpMode::Static)) ? WlanIpMode::Static : WlanIpMode::Dhcp;
-    wlanPackCopyOctetsToStr(local.ip, cfg->ip, sizeof(cfg->ip));
-    wlanPackCopyOctetsToStr(local.gateway, cfg->gateway, sizeof(cfg->gateway));
-    wlanPackCopyOctetsToStr(local.netmask, cfg->netmask, sizeof(cfg->netmask));
-    wlanPackCopyOctetsToStr(local.dns1, cfg->dns1, sizeof(cfg->dns1));
-    wlanPackCopyOctetsToStr(local.dns2, cfg->dns2, sizeof(cfg->dns2));
-    wlanConfigCopyStr(cfg->ntp1, sizeof(cfg->ntp1), local.ntp1);
-    wlanConfigCopyStr(cfg->ntp2, sizeof(cfg->ntp2), local.ntp2);
+    wlanConfigCopyStr(cfg->ssid, sizeof(cfg->ssid), pk.ssid);
+    wlanConfigCopyStr(cfg->pass, sizeof(cfg->pass), pk.pass);
+    cfg->mode = (pk.mode == std::to_underlying(WlanIpMode::Static)) ? WlanIpMode::Static : WlanIpMode::Dhcp;
+    wlanPackCopyOctetsToStr(pk.ip, cfg->ip, sizeof(cfg->ip));
+    wlanPackCopyOctetsToStr(pk.gateway, cfg->gateway, sizeof(cfg->gateway));
+    wlanPackCopyOctetsToStr(pk.netmask, cfg->netmask, sizeof(cfg->netmask));
+    wlanPackCopyOctetsToStr(pk.dns1, cfg->dns1, sizeof(cfg->dns1));
+    wlanPackCopyOctetsToStr(pk.dns2, cfg->dns2, sizeof(cfg->dns2));
+    // A corrupt optional time server must not invalidate an otherwise valid static network.
+    if (strnlen(pk.ntp1, sizeof(pk.ntp1)) < sizeof(pk.ntp1) && ntpHostSyntaxOk(pk.ntp1, sizeof(pk.ntp1))) {
+        wlanConfigCopyStr(cfg->ntp1, sizeof(cfg->ntp1), pk.ntp1);
+    }
+    if (strnlen(pk.ntp2, sizeof(pk.ntp2)) < sizeof(pk.ntp2) && ntpHostSyntaxOk(pk.ntp2, sizeof(pk.ntp2))) {
+        wlanConfigCopyStr(cfg->ntp2, sizeof(cfg->ntp2), pk.ntp2);
+    }
     if (wlanConfigValidate(cfg) != nullptr && cfg->mode == WlanIpMode::Static) {
         cfg->mode = WlanIpMode::Dhcp;
         cfg->ip[0] = cfg->gateway[0] = cfg->netmask[0] = '\0';
-        if (wlanConfigValidate(cfg) != nullptr) {
-            cfg->dns1[0] = cfg->dns2[0] = '\0';
-        }
     }
     return cfg->ssid[0] != '\0';
 }

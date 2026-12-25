@@ -42,10 +42,10 @@ Or flash in Chrome/Edge: [web flasher](https://eyjunge1.github.io/chaya2mqtt/). 
 
 ## Firmware dependency pins
 
-[`platformio.ini`](../../platformio.ini) is the source of truth for the platform, Arduino-ESP32 commit, prebuilt ESP-IDF libraries, and C/C++ library versions. The release environment inherits these pins from `esp32s3`.
+[`platformio.ini`](../../platformio.ini) is the source of truth for the stable pioarduino platform release and C/C++ library versions. The release environment inherits these pins from `esp32s3`.
 
 > [!IMPORTANT]
-> When updating Arduino-ESP32, use the prebuilt ESP-IDF libraries listed in that commit’s package index. Do not select the framework and SDK independently.
+> Update Arduino-ESP32 and the prebuilt ESP-IDF libraries together by changing the pioarduino release. Do not override the framework or SDK independently.
 
 After an update, build `pio run -e esp32s3-release`, regenerate the editor compilation database if needed, and run `make check`.
 

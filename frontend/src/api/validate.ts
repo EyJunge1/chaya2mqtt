@@ -1,5 +1,6 @@
 import type {
   ChayaStatus,
+  HeartStats,
   DeviceBatteryEvent,
   MqttStatus,
   OtaChannel,
@@ -60,12 +61,38 @@ export function parseOtaStatus(data: unknown): OtaStatus {
   };
 }
 
+function validStats(data: unknown): data is HeartStats {
+  if (!data || typeof data !== "object") return false;
+  const stats = data as Partial<HeartStats>;
+  const count = (n: unknown) =>
+    typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+  return (
+    [stats.total, stats.streak, stats.best, stats.lastRx, stats.day].every(count) &&
+    (stats.day ?? 0) <= 49710 &&
+    ((stats.months === undefined && stats.firstMonth === undefined) ||
+      (count(stats.firstMonth) &&
+        (stats.firstMonth ?? 0) <= 1633 &&
+        Array.isArray(stats.months) &&
+        stats.months.length <= 120 &&
+        stats.months.every(
+          (pair) =>
+            pair === null || (Array.isArray(pair) && pair.length === 2 && pair.every(count)),
+        ))) &&
+    Array.isArray(stats.days) &&
+    stats.days.length === 7 &&
+    stats.days.every(
+      (pair) => pair === null || (Array.isArray(pair) && pair.length === 2 && pair.every(count)),
+    )
+  );
+}
+
 export function parseChayaStatus(data: unknown): ChayaStatus {
   if (!data || typeof data !== "object") {
     throw new Error("invalid chaya status");
   }
   const raw = data as Record<string, unknown>;
   return {
+    ...(validStats(raw.stats) ? { stats: raw.stats } : {}),
     rx: asFiniteNumber(raw.rx),
     tx: asFiniteNumber(raw.tx),
     connected: asBool(raw.connected),

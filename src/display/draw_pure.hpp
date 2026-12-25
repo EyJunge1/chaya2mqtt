@@ -14,6 +14,7 @@ enum class DisplayBatteryIcon : uint8_t {
     Medium = 1, // >= 40%
     Low = 2,    // >= 15%
     Empty = 3,  // < 15%
+    Unknown = 4,
 };
 
 inline auto displayBatteryIcon(int batteryPct) -> DisplayBatteryIcon {
@@ -26,7 +27,7 @@ inline auto displayBatteryIcon(int batteryPct) -> DisplayBatteryIcon {
     if (batteryPct >= 15) {
         return DisplayBatteryIcon::Low;
     }
-    return DisplayBatteryIcon::Empty;
+    return batteryPct < 0 ? DisplayBatteryIcon::Unknown : DisplayBatteryIcon::Empty;
 }
 
 /**
@@ -38,6 +39,7 @@ inline auto displayBatteryColor(int batteryPct) -> DisplayBatteryColor {
         return DisplayBatteryColor::Red;
     case DisplayBatteryIcon::Low:
         return DisplayBatteryColor::Yellow;
+    case DisplayBatteryIcon::Unknown:
     case DisplayBatteryIcon::Full:
     case DisplayBatteryIcon::Medium:
         break;

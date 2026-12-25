@@ -22,6 +22,7 @@ import {
   parseFaultKey,
   parseScenario,
   resetState,
+  clearHeartStats,
   setFault,
   subscribe,
   tickWifiConnect,
@@ -278,6 +279,18 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       if (ackEpoch !== getHeartAckEpoch()) return;
       const st = getState();
       st.tx += 1;
+      st.stats.total += 1;
+      const month = st.stats.months?.at(-1);
+      if (month) {
+        month[0]++;
+        month[1]++;
+      } else {
+        const now = new Date();
+        st.stats.firstMonth = (now.getUTCFullYear() - 1970) * 12 + now.getUTCMonth();
+        st.stats.months = [[st.stats.total, 1]];
+      }
+      const today = st.stats.days[6];
+      if (today) today[1] += 1;
       st.heartBusy = false;
       broadcastAll();
     }, 180);
@@ -593,6 +606,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       if (mqttEpoch !== getMqttApplyEpoch()) return;
       const st = getState();
       if (mqttPending) {
+        if (
+          st.mqtt.partnerId !== mqttPending.partnerId ||
+          st.mqtt.pairingId !== mqttPending.pairingId
+        )
+          clearHeartStats(st);
         Object.assign(st.mqtt, mqttPending);
         st.mqttConnected = Boolean(st.mqtt.server);
         mqttPending = null;

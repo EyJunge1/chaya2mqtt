@@ -13,12 +13,6 @@
   } = $props();
 </script>
 
-<Link
-  {href}
-  class={cn(
-    "inline-flex items-center justify-center rounded-lg border border-warning/35 bg-surface px-3 py-1.5 text-sm font-semibold text-text-bright transition hover:bg-surface-hover focus-ring",
-    className,
-  )}
->
+<Link {href} class={cn("action-button outline-control", className)}>
   {@render children()}
 </Link>

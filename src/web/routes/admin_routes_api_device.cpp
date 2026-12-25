@@ -43,12 +43,14 @@ void fillDeviceJson(JsonObject obj) {
         obj["apSsid"] = apSsid;
         obj["apIp"] = apIp;
     }
-    fillDeviceBatteryJson(obj, batteryMilliVolts(), batteryPercent());
+    const auto reading = batteryReading();
+    fillDeviceBatteryJson(obj, reading.mv, reading.pct);
 }
 
 void fillDeviceBatteryJson(JsonObject obj, int mv, int pct) {
     obj["batteryMv"] = mv;
-    obj["batteryPct"] = pct;
+    // Preserve the 0–100 API range; zero millivolts signals an unavailable reading.
+    obj["batteryPct"] = pct < 0 ? 0 : pct;
 }
 
 void fillWifiStatusJson(JsonObject obj, bool connected, const char *ssid, const char *ip, const char *gateway,
@@ -79,10 +81,9 @@ void handleApiBootstrapGet(AsyncWebServerRequest *req) {
     if (!configIsApMode()) {
         const bool mqttConn = mqttIsConnected();
         const bool mqttConfigured = mqttCfgIsBrokerConfigured();
-        int chayaRx = 0;
-        int chayaTx = 0;
-        heartCounterFillChayaDeltas(&chayaRx, &chayaTx);
-        fillChayaJson(doc["chaya"].to<JsonObject>(), chayaRx, chayaTx, mqttConn, mqttConfigured, mqttCfgIsPaired());
+        HeartSnapshot snap{};
+        heartSnapshot(snap);
+        fillChayaJson(doc["chaya"].to<JsonObject>(), snap, mqttConn, mqttConfigured, mqttCfgIsPaired());
         fillMqttStatusJson(doc["mqtt"].to<JsonObject>(), mqttPageConn(mqttConfigured, mqttConn));
         otaFillStatusJson(doc["update"].to<JsonObject>());
         fillSettingsJson(doc["settings"].to<JsonObject>());

@@ -271,6 +271,20 @@ void test_sim_mqtt_pack_and_apply_finish() {
     TEST_ASSERT_FALSE(mqttSettingsApplyShouldClearPending(true));
 }
 
+void test_sim_sibling_update_before_puback() {
+    DeviceRuntime dev("a1b2c3");
+    dev.configureBroker("broker.example.com", 8883, "", "");
+    dev.net().setReadyForMqtt();
+    dev.tick(0);
+    TEST_ASSERT_TRUE(dev.publishCounter(1));
+    TEST_ASSERT_TRUE(dev.applyOwnTopicCounter("42"));
+    TEST_ASSERT_TRUE(dev.confirmPendingPublish());
+    TEST_ASSERT_EQUAL_INT(42, dev.localTxCounter());
+    TEST_ASSERT_TRUE(dev.publishCounter(43));
+    TEST_ASSERT_TRUE(dev.confirmPendingPublish());
+    TEST_ASSERT_EQUAL_INT(43, dev.localTxCounter());
+}
+
 void test_sim_disconnect_aborts_pending_publish() {
     DeviceRuntime dev("a1b2c3");
     dev.configureBroker("broker.example.com", 8883, "", "");
@@ -345,6 +359,7 @@ int main(int, char **) {
     RUN_TEST(test_sim_nvs_save_failure_and_counter_path);
     RUN_TEST(test_sim_nvs_wifi_mqtt_fault_injection);
     RUN_TEST(test_sim_mqtt_pack_and_apply_finish);
+    RUN_TEST(test_sim_sibling_update_before_puback);
     RUN_TEST(test_sim_disconnect_aborts_pending_publish);
     RUN_TEST(test_sim_reconnect_keeps_client_generation);
     RUN_TEST(test_sim_late_ack_after_fail_and_begin);

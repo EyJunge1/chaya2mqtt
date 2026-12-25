@@ -20,6 +20,7 @@
 #include "diag/task_watchdog.hpp"
 
 #include <Arduino.h>
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <esp_heap_caps.h>
@@ -33,11 +34,11 @@ DEFINE_LOG_TAG("APP");
 
 // Housekeeping: deferred web work, counter baselines/NVS, not time-critical.
 
-static TaskHandle_t s_appTaskHandle = nullptr;
+static std::atomic<TaskHandle_t> s_appTaskHandle{nullptr};
 
 void appTaskNotify() {
-    if (s_appTaskHandle != nullptr) {
-        xTaskNotifyGive(s_appTaskHandle);
+    if (const TaskHandle_t handle = s_appTaskHandle.load(std::memory_order_acquire)) {
+        xTaskNotifyGive(handle);
     }
 }
 
@@ -79,10 +80,11 @@ static void appTaskPollDisplayLinkStatus() {
 }
 
 static void appTaskFn(void *) {
+    s_appTaskHandle.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
     chayaTaskWatchdogSubscribe(TAG);
     static uint32_t s_stackLogCounter = 0;
     static uint32_t s_heapLogCounter = 0;
-    static uint32_t s_batterySkip = 60U;
+    uint32_t lastBatteryMs = millis() - kBatteryPollMs;
     for (;;) {
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500));
 
@@ -94,6 +96,7 @@ static void appTaskFn(void *) {
         webAdminLoop();
 
         if (!configIsApMode()) {
+            heartCheckDay();
             maybePeriodicallyResetCounters();
             maybeResetDisplayBaselinesWhenCapped();
         }
@@ -101,9 +104,9 @@ static void appTaskFn(void *) {
 
         appTaskPollDisplayLinkStatus();
 
-        ++s_batterySkip;
-        if (s_batterySkip >= (kBatteryPollMs / 500UL)) {
-            s_batterySkip = 0U;
+        const uint32_t nowMs = millis();
+        if (deadlineReached(lastBatteryMs, kBatteryPollMs, nowMs)) {
+            lastBatteryMs = nowMs;
             batteryPoll();
             // SoftAP keeps the WIFI QR / title splash — never overlay the heart there.
             if (!configIsApMode()) {
@@ -126,7 +129,7 @@ static void appTaskFn(void *) {
 }
 
 void appTaskStart() {
-    const BaseType_t ok = xTaskCreatePinnedToCore(appTaskFn, "app", kAppTaskStackBytes, nullptr, 4, &s_appTaskHandle, 1);
+    const BaseType_t ok = xTaskCreatePinnedToCore(appTaskFn, "app", kAppTaskStackBytes, nullptr, 4, nullptr, 1);
     if (ok != pdPASS) {
         ESP_LOGE(TAG, "app task create failed");
         abort();

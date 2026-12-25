@@ -6,8 +6,8 @@
   import { i18n } from "../i18n/i18n.svelte.ts";
   import { revealDetails } from "../ui/motion.ts";
   import { router } from "../nav/router.svelte.ts";
-  import { cn } from "../ui/cn.ts";
-  import { EMPTY_STATE, HOVER_ROW, dash } from "../ui/styles.ts";
+
+  import { EMPTY_STATE, dash } from "../ui/styles.ts";
   import Field from "./Field.svelte";
   import GhostButton from "./GhostButton.svelte";
   import KeyValueGrid from "./KeyValueGrid.svelte";
@@ -79,6 +79,10 @@
 
   const SCAN_POLL_MS = 500;
   const SCAN_POLL_MAX_MS = 90_000;
+
+  function isSelected(network: string): boolean {
+    return ssid !== "" && ssid === network;
+  }
 
   async function pollScan(seq: number): Promise<boolean> {
     const deadline = Date.now() + SCAN_POLL_MAX_MS;
@@ -325,25 +329,29 @@
           {#each aps as ap, index (`${ap.ssid}-${ap.rssi}-${index}`)}
             <button
               type="button"
+              aria-pressed={isSelected(ap.ssid)}
               onclick={() => {
                 if (ssid !== ap.ssid || ap.open) password = "";
                 ssid = ap.ssid;
                 pickedOpen = ap.open;
                 ssidDirty = true;
               }}
-              class={cn(
-                "flex w-full items-center justify-between rounded-lg border border-border bg-bg px-3 py-2.5 text-left transition focus-ring",
-                HOVER_ROW,
-              )}
+              class="flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left {isSelected(
+                ap.ssid,
+              )
+                ? 'rounded-lg border border-accent bg-accent/15 shadow-xs transition control-focus'
+                : 'outline-control'}"
             >
-              <span class="inline-flex items-center gap-2 text-sm text-text-bright">
+              <span
+                class="inline-flex min-w-0 items-center gap-2 text-sm text-text-bright [&>svg]:shrink-0"
+              >
                 <Wifi size={16} class="text-accent" aria-hidden="true" />
-                {ap.ssid || i18n.t("wifi.hidden")}
+                <span class="wrap-anywhere">{ap.ssid || i18n.t("wifi.hidden")}</span>
                 {#if !ap.open}
                   <Lock size={12} class="text-muted" aria-hidden="true" />
                 {/if}
               </span>
-              <span class="text-xs text-muted">{ap.rssi} dBm</span>
+              <span class="shrink-0 text-xs text-muted">{ap.rssi} dBm</span>
             </button>
           {/each}
         </div>

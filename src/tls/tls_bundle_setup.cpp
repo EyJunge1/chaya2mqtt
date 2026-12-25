@@ -21,16 +21,15 @@ void chayaTlsInfraInit() {
 }
 
 bool chayaTlsEnsureCaBundleInstalled() {
-    if (s_caBundleMutex == nullptr) {
-        chayaTlsInfraInit();
-    }
-    if (xSemaphoreTake(s_caBundleMutex, portMAX_DELAY) != pdTRUE) {
+    // Only asyncInfraInit creates the mutex, before MQTT and OTA tasks start.
+    if (s_caBundleMutex == nullptr || xSemaphoreTake(s_caBundleMutex, portMAX_DELAY) != pdTRUE) {
         return false;
     }
     if (s_caBundleInstalled) {
         xSemaphoreGive(s_caBundleMutex);
         return true;
     }
+    // OTA clients use useBuiltinCACertBundle() to attach without resetting this shared bundle.
     const size_t bundleLen = static_cast<size_t>(x509_crt_bundle_end - x509_crt_bundle_start);
     const bool ok = esp_crt_bundle_set(x509_crt_bundle_start, bundleLen) == ESP_OK;
     if (ok) {

@@ -134,12 +134,16 @@ describe("mock API parity", () => {
 
   it("increments tx only after a simulated ACK", async () => {
     const before = getState().tx;
+    const total = getState().stats.total;
     const res = await callJson("POST", "/api/chaya/send");
     expect(res.status).toBe(202);
     expect(res.body).toEqual({ ok: true, queued: true });
     expect(getState().tx).toBe(before);
+    expect(getState().stats.total).toBe(total);
     expect(getState().heartBusy).toBe(true);
     await vi.waitFor(() => expect(getState().tx).toBe(before + 1));
+    expect(getState().stats.total).toBe(total + 1);
+    expect(getState().stats.days[6]).toEqual([3, 6]);
     expect(getState().heartBusy).toBe(false);
   });
 

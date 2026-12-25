@@ -20,7 +20,7 @@
   disabled={disabled || loading}
   aria-busy={loading || undefined}
   class={cn(
-    "w-full min-h-11 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-ink md:min-h-9 transition enabled:hover:opacity-90 disabled:opacity-50 focus-ring",
+    "action-button w-full bg-accent text-accent-ink enabled:hover:bg-accent/90 focus-ring",
     className,
   )}
   {...rest}

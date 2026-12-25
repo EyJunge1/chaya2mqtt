@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <ctime>
 
+#include "history.hpp"
 #include "util/time_helpers.hpp"
 
 /** Last MQTT sub value (NVS chaya). */
@@ -18,10 +19,10 @@ auto heartDisplayRxDelta() -> int;
 auto heartDisplayTxDelta() -> int;
 
 /** Update remote counter and apply publish-side TX increment under display mux. */
-void heartCounterStoreFromRemote(int value);
+auto heartCounterStoreFromRemote(int value, bool retained) -> bool;
 auto heartSentCounterApplyAfterSuccessfulPublish(int expected) -> bool;
 /** Sibling / retain TX on the own pairing topic: apply only when incoming > local TX. */
-auto heartSentCounterStoreFromRemoteIfGreater(int value) -> bool;
+auto heartSentCounterStoreFromRemoteIfGreater(int value, bool retained) -> bool;
 
 struct HeartCounterDrawSnapshot {
     int heartCounterRaw{};
@@ -32,8 +33,16 @@ struct HeartCounterDrawSnapshot {
     uint8_t batteryIcon{};
 };
 void heartCounterFillDrawSnapshot(HeartCounterDrawSnapshot *out);
-/** One-mux (rx, tx) display deltas for SSE / bootstrap (RC-WEB-01). */
-void heartCounterFillChayaDeltas(int *rx, int *tx);
+struct HeartSnapshot {
+    int rx{};
+    int tx{};
+    uint32_t revision{};
+    uint32_t today{};
+    HeartHistory history{};
+};
+void heartSnapshot(HeartSnapshot &out);
+void heartSelectPair(const char *own, const char *partner);
+void heartCheckDay();
 
 void loadHeartCounter();
 void counterSuspendNvsSavesForFactoryReset();

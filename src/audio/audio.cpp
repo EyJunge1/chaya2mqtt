@@ -26,6 +26,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include <mutex>
 
 #include "util/log_tag.hpp"
 
@@ -33,7 +34,9 @@ DEFINE_LOG_TAG("AUDIO");
 
 namespace {
 
-bool s_codecPresent = false;
+std::atomic<bool> s_codecPresent{false};
+std::mutex s_probeMutex;
+constexpr i2s_chan_config_t kTxConfig = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
 uint32_t s_stackLog = 0;
 std::atomic<bool> s_txPending{false};
 std::atomic<bool> s_rxPending{false};
@@ -165,9 +168,8 @@ void es8311MuteAndSleep() {
 }
 
 bool i2sStart(i2s_chan_handle_t *outTx) {
-    i2s_chan_config_t chanCfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     i2s_chan_handle_t tx = nullptr;
-    if (i2s_new_channel(&chanCfg, &tx, nullptr) != ESP_OK) {
+    if (i2s_new_channel(&kTxConfig, &tx, nullptr) != ESP_OK) {
         return false;
     }
     i2s_std_config_t stdCfg = {};
@@ -216,7 +218,7 @@ void writeTone(i2s_chan_handle_t tx, uint32_t durationMs, float hz, float amplit
             mono[i] = static_cast<int16_t>(s * 28000.0f);
         }
         size_t written = 0;
-        const esp_err_t err = i2s_channel_write(tx, mono, n * sizeof(int16_t), &written, pdMS_TO_TICKS(200));
+        const esp_err_t err = i2s_channel_write(tx, mono, n * sizeof(int16_t), &written, 200);
         chayaTaskWatchdogReset();
         if (err != ESP_OK || written < sizeof(int16_t)) {
             break;
@@ -233,7 +235,7 @@ void writeSilence(i2s_chan_handle_t tx, uint32_t durationMs) {
     while (done < total) {
         const size_t n = ((total - done) < kChunkFrames) ? (total - done) : kChunkFrames;
         size_t written = 0;
-        const esp_err_t err = i2s_channel_write(tx, mono, n * sizeof(int16_t), &written, pdMS_TO_TICKS(200));
+        const esp_err_t err = i2s_channel_write(tx, mono, n * sizeof(int16_t), &written, 200);
         chayaTaskWatchdogReset();
         if (err != ESP_OK || written < sizeof(int16_t)) {
             break;
@@ -267,6 +269,8 @@ bool playbackAllowedNow(AudioMsg::Kind kind) {
 }
 
 bool ensureCodecProbed() {
+    // Settings and playback may race to probe; publish success only after parking the bus.
+    const std::lock_guard lock(s_probeMutex);
     if (s_codecPresent) {
         return true;
     }
@@ -313,6 +317,9 @@ void playKind(AudioMsg::Kind kind) {
     delay(30);
     const float amp = static_cast<float>(vol) / 100.0f;
     playConfiguredKind(tx, kind, amp);
+    // Writes return after copying into DMA, not after playback. Flush the entire ring before muting.
+    constexpr uint32_t drainFrames = kTxConfig.dma_desc_num * kTxConfig.dma_frame_num;
+    writeSilence(tx, (drainFrames * 1000U + kAudioSampleRateHz - 1U) / kAudioSampleRateHz);
     es8311MuteAndSleep();
     delay(4);
     paAudioPowerOff();

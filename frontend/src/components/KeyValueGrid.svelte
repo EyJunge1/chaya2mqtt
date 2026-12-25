@@ -21,7 +21,7 @@
       data-testid={item.testId}
     >
       <dt class="text-muted">{item.label}</dt>
-      <dd class={cn("font-semibold text-text-bright", item.valueClass)}>
+      <dd class={cn("wrap-anywhere font-semibold text-text-bright", item.valueClass)}>
         {#if typeof item.value === "function"}
           {@render item.value()}
         {:else}

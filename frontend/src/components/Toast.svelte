@@ -39,23 +39,22 @@
         : `height: calc(${FRONT_HEIGHT_REM}rem + ${visibleBehind * STACK_PEEK}px)`}
     >
       {#each newestFirst as item, index (item.id)}
-        {@const front = index === 0}
-        {@const behind = Math.min(index, 2)}
-        {@const hiddenBehind = !expanded && index > 2}
         {#if expanded}
           <div class="w-full transition-[transform,opacity] duration-300 ease-out">
             <ToastCard {item} {onDismiss} />
           </div>
         {:else}
           <div
-            aria-hidden={!front}
+            aria-hidden={index > 0}
             class={`absolute right-0 bottom-0 left-0 origin-bottom transition-[transform,opacity] duration-300 ease-out ${
-              front ? "animate-[toast-in_180ms_ease-out]" : ""
-            } ${hiddenBehind ? "pointer-events-none opacity-0" : ""}`}
-            style="z-index: {newestFirst.length - index}; transform: translateY(-{behind *
-              STACK_PEEK}px) scale({1 - behind * STACK_SCALE})"
+              index === 0 ? "animate-[toast-in_180ms_ease-out]" : ""
+            } ${index > 2 ? "pointer-events-none opacity-0" : ""}`}
+            style="z-index: {newestFirst.length - index}; transform: translateY(-{Math.min(
+              index,
+              2,
+            ) * STACK_PEEK}px) scale({1 - Math.min(index, 2) * STACK_SCALE})"
           >
-            <ToastCard {item} {onDismiss} dimmed={!front} />
+            <ToastCard {item} {onDismiss} dimmed={index > 0} />
           </div>
         {/if}
       {/each}

@@ -9,7 +9,7 @@ import type {
   WifiConnectStatus,
   WifiScanSnapshot,
 } from "./types";
-import { parseOtaStatus, parseWifiScanSnapshot } from "./validate";
+import { parseChayaStatus, parseOtaStatus, parseWifiScanSnapshot } from "./validate";
 
 export class ApiHttpError extends Error {
   readonly status: number;
@@ -99,6 +99,7 @@ export const api = {
     const raw = await apiGet<BootstrapPayload>("/api/bootstrap");
     return {
       ...raw,
+      chaya: raw.chaya ? parseChayaStatus(raw.chaya) : null,
       update: raw.update ? parseOtaStatus(raw.update) : null,
     };
   },

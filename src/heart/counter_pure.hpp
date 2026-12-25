@@ -7,7 +7,9 @@
 #include "display/display_config.hpp"
 
 /** Non-negative display delta: max(0, raw - baseline). */
-inline auto heartCounterDeltaPure(int raw, int baseline) -> int { return (raw > baseline) ? (raw - baseline) : 0; }
+inline auto heartCounterDeltaPure(int raw, int baseline) -> int {
+    return static_cast<int>(std::clamp<int64_t>(static_cast<int64_t>(raw) - baseline, 0, INT_MAX));
+}
 
 /**
  * Format-side capped delta used by the E-Ink footer.
@@ -35,7 +37,8 @@ inline auto heartSentApplyIfAllowed(int *dest, int expected, bool shutdown, bool
     if (dest == nullptr || !heartApplyAllowed(shutdown, nvsSuspended)) {
         return false;
     }
-    *dest = expected;
+    // A sibling may have published a higher counter while this PUBACK was in flight.
+    *dest = std::max(*dest, expected);
     return true;
 }
 

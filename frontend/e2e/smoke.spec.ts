@@ -20,6 +20,122 @@ test("app boots and navigates @smoke", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible();
 });
 
+test("statistics grid uses square units at all sizes", async ({ page }) => {
+  await waitForAppReady(page);
+  await page.getByRole("button", { name: "Close simulator" }).click();
+  const cells = page.locator("[data-home-tile]");
+  await expect(cells).toHaveCount(3);
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const editing of [false, true]) {
+      if (editing) await page.getByRole("button", { name: "Customize statistics" }).click();
+      const [total, streak, week] = await cells.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const box = node.getBoundingClientRect();
+          const panel = node.querySelector("section")!;
+          return {
+            width: box.width,
+            height: box.height,
+            overflow: panel.scrollHeight - panel.clientHeight,
+            bottom: box.bottom - panel.getBoundingClientRect().bottom,
+          };
+        }),
+      );
+      expect(total.width).toBeCloseTo(total.height, 0);
+      expect(streak.height).toBe(total.height);
+      expect(week.height).toBe(total.height);
+      for (const cell of [total, streak, week]) {
+        expect(cell.overflow).toBeLessThanOrEqual(1);
+        expect(cell.bottom).toBeCloseTo(0, 0);
+      }
+      if (editing) {
+        const resize = page.getByRole("button", { name: "2×2: Last 7 Days" });
+        await resize.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await resize.click();
+        const large = await cells.last().boundingBox();
+        expect(large!.height).toBeCloseTo(week.width, 0);
+        await page.getByRole("button", { name: "Reset layout" }).click();
+        await page.getByRole("button", { name: "Done" }).click();
+      }
+    }
+  }
+});
+
+test("all statistics sizes fit on narrow screens and survive reload", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await waitForAppReady(page);
+  await page.getByRole("button", { name: "Close simulator" }).click();
+  await page.getByRole("button", { name: "Customize statistics" }).click();
+  for (const name of ["Monthly activity", "Last heart received"]) {
+    await page.getByRole("button", { name: `Add: ${name}` }).click();
+  }
+  const cells = page.locator("[data-home-tile]");
+  await expect(cells).toHaveCount(5);
+  for (const cell of await cells.all()) {
+    const kind = await cell.getAttribute("data-home-tile");
+    const sizes = kind === "last" || kind === "streak" ? 2 : 3;
+    for (let i = 0; i < sizes; i++) {
+      const handle = cell.locator(":scope > button");
+      await handle.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await handle.click();
+      const metrics = await cell.evaluate((el) => {
+        const panel = el.querySelector("section")!;
+        return [panel.scrollHeight - panel.clientHeight, panel.scrollWidth - panel.clientWidth];
+      });
+      expect(Math.max(...metrics), `${kind} at size ${i}`).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.reload();
+  await expect(cells).toHaveCount(5);
+  await expect(page.getByRole("group", { name: "Monthly activity" })).toBeVisible();
+});
+
+test("desktop sidebar keeps icons aligned and collapses the settings gap", async ({ page }) => {
+  await waitForAppReady(page);
+  const sidebar = page.locator("#desktop-sidebar");
+  await expect(sidebar).toBeVisible();
+  const positions = () =>
+    sidebar.locator("a svg").evaluateAll((icons) =>
+      icons.map((icon) => {
+        const { x, y } = icon.getBoundingClientRect();
+        return [x, y];
+      }),
+    );
+  const initial = await positions();
+  expect(initial.length).toBeGreaterThan(1);
+  for (const width of [64, 268]) {
+    await page.getByTestId("sidebar-collapse-toggle").click();
+    await sidebar.evaluate((el) => {
+      for (const animation of el.getAnimations({ subtree: true })) {
+        animation.pause();
+        animation.currentTime = 80;
+      }
+    });
+    const midway = await positions();
+    expect(midway.slice(0, 2)).toEqual(initial.slice(0, 2));
+    expect(midway.map(([x]) => x)).toEqual(initial.map(([x]) => x));
+    await sidebar.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()));
+    await expect(sidebar).toHaveCSS("width", `${width}px`);
+    if (width === 64) {
+      const link = sidebar.getByRole("link", { name: "MQTT" });
+      await expect(link).toHaveCSS("width", "40px");
+      await expect(link).toHaveCSS("height", "40px");
+      const box = await link.locator("svg").boundingBox();
+      expect(box!.x + box!.width / 2).toBe(width / 2);
+    }
+    const final = await positions();
+    if (width === 64) {
+      const links = final.slice(1);
+      for (let i = 1; i < links.length; i++) {
+        expect(links[i][1] - links[i - 1][1]).toBe(42);
+      }
+    } else {
+      expect(final).toEqual(initial);
+    }
+  }
+});
+
 test("mobile sidebar opens from the header and closes after navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await waitForAppReady(page);
@@ -77,10 +193,13 @@ test("mqtt save and unpair @smoke", async ({ page, request }) => {
 
   await page.getByTestId("mqtt-partner-id").fill("abcdef");
   await page.getByRole("main").getByRole("button", { name: "Save", exact: true }).first().click();
-  await expect(page.getByText(/Saved\. MQTT is reconnecting/i)).toBeVisible();
+  const saved = page.getByText(/Saved\. MQTT is reconnecting/i);
+  await expect(saved).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(saved).toHaveCount(0);
 
   await page.getByRole("main").getByRole("button", { name: "Unpair", exact: true }).click();
-  await expect(page.getByText(/Saved\. MQTT is reconnecting/i)).toBeVisible();
+  await expect(saved).toBeVisible();
   await expect(page.getByTestId("mqtt-partner-id")).toHaveValue("");
 });
 
@@ -174,6 +293,26 @@ test("settings save success shows toast @smoke", async ({ page }) => {
   await page.goto("/settings/device");
   await page.getByRole("main").getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});
+
+test("confirmed send shows a temporary heart burst", async ({ page }) => {
+  await waitForAppReady(page);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const burst = page.getByTestId("sent-hearts");
+  await expect(burst).toHaveCount(0);
+  await page.getByRole("button", { name: /Send heart/i }).click();
+  await expect(page.getByText("Heart sent", { exact: true })).toBeVisible();
+  await expect(burst.locator("svg")).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "Open simulator" })).toBeVisible();
+  await expect(burst).toHaveCount(0);
+});
+
+test("failed send shows only the error toast", async ({ page, request }) => {
+  await resetMock(request, "heart-send-fail");
+  await waitForAppReady(page);
+  await page.getByRole("button", { name: /Send heart/i }).click();
+  await expect(page.getByText("Send failed", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("sent-hearts")).toHaveCount(0);
 });
 
 test("heart busy toast from simulator scenario @smoke", async ({ page, request }) => {

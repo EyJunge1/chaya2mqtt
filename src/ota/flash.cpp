@@ -2,7 +2,7 @@
 
 #include "ota.hpp"
 #include "ota_url_allow.hpp"
-#include "tls/tls_bundle.hpp"
+
 #include "tls/tls_bundle_setup.hpp"
 
 #include <Arduino.h>
@@ -121,7 +121,7 @@ bool otaResolveDownloadUrl(WiFiClientSecure &tls, const char *startUrl, OtaDownl
                 return false;
             }
             if (!otaReleaseDownloadRedirectUrlAllowed(next)) {
-                ESP_LOGE(TAG, "OTA redirect rejected by allowlist: %s", next);
+                ESP_LOGE(TAG, "OTA redirect rejected by allowlist (hop %d)", hop);
                 return false;
             }
             if (hop == kOtaMaxRedirects) {
@@ -165,7 +165,7 @@ bool otaFlashVerifiedInstall(const char *binUrl, const char *sha512Url) {
     }
 
     WiFiClientSecure tls;
-    tls.setCACertBundle(x509_crt_bundle_start, static_cast<size_t>(x509_crt_bundle_end - x509_crt_bundle_start));
+    tls.useBuiltinCACertBundle();
     tls.setTimeout(30000);
 
     char resolvedBin[kOtaResolvedUrlBytes]{};
@@ -206,7 +206,7 @@ bool otaFlashVerifiedInstall(const char *binUrl, const char *sha512Url) {
         chayaTaskWatchdogReset();
     });
 
-    ESP_LOGI(TAG, "HTTPUpdate start: %s", resolvedBin);
+    ESP_LOGI(TAG, "HTTPUpdate start: %s", binUrl);
     const t_httpUpdate_return ret = updater.update(tls, String(resolvedBin));
     chayaTaskWatchdogReset();
     if (ret != HTTP_UPDATE_OK) {

@@ -1,8 +1,15 @@
 #pragma once
 
 void batteryInit();
-/** Average GPIO4 ADC; call from the app task (~30 s). */
-void batteryPoll();
+/** Returns the fresh percentage or -1 on failure, never a cached value. */
+auto batteryPoll() -> int;
+
+struct BatteryReading {
+    int mv;  // 0 if unavailable
+    int pct; // -1 if unavailable
+};
+
+auto batteryReading() -> BatteryReading;
 
 auto batteryMilliVolts() -> int;
 auto batteryPercent() -> int;

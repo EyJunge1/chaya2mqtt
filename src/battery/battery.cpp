@@ -8,11 +8,13 @@
 #include "hw/pins.hpp"
 
 #include <Arduino.h>
-#include <atomic>
+
 #include <driver/rtc_io.h>
 #include <esp_log.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
+#include <esp_timer.h>
+#include <mutex>
 #include <span>
 
 #include "util/log_tag.hpp"
@@ -21,8 +23,11 @@ DEFINE_LOG_TAG("BAT");
 
 namespace {
 
-std::atomic<int> s_batteryMv{0};
-std::atomic<int> s_batteryPct{0};
+// Both the app and OTA tasks can initiate an ADC conversion.
+std::mutex s_pollMutex;
+std::mutex s_cacheMutex;
+BatteryCache s_cache;
+int s_lastPublishedMv = -1;
 
 int readPackMilliVolts() {
     const auto pin = static_cast<uint8_t>(pins::kBatAdc);
@@ -41,6 +46,13 @@ bool configurePwrRtcPad(gpio_num_t pwrGpio) {
     const esp_err_t initErr = rtc_gpio_init(pwrGpio);
     if (initErr != ESP_OK) {
         ESP_LOGW(TAG, "rtc_gpio_init PWR: %s — using digitalRead", esp_err_to_name(initErr));
+        return false;
+    }
+    const esp_err_t inputErr = rtc_gpio_set_direction(pwrGpio, RTC_GPIO_MODE_INPUT_ONLY);
+    if (inputErr != ESP_OK) {
+        ESP_LOGW(TAG, "RTC PWR input: %s — using digitalRead", esp_err_to_name(inputErr));
+        (void)rtc_gpio_deinit(pwrGpio);
+        pinMode(pins::kPwrButton, INPUT_PULLUP);
         return false;
     }
     (void)rtc_gpio_pulldown_dis(pwrGpio);
@@ -76,22 +88,38 @@ void disarmPwrExt1Wake() { (void)esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEU
 
 void batteryInit() { batteryPoll(); }
 
-void batteryPoll() {
+int batteryPoll() {
+    const std::lock_guard pollLock(s_pollMutex);
     const int mv = readPackMilliVolts();
-    const int pct = batteryPctFromMilliVolts(mv);
-    const int prevMv = s_batteryMv.load(std::memory_order_relaxed);
-    const int prevPct = s_batteryPct.load(std::memory_order_relaxed);
-    s_batteryMv.store(mv, std::memory_order_relaxed);
-    s_batteryPct.store(pct, std::memory_order_relaxed);
-    if (mv != prevMv || pct != prevPct) {
+    const int64_t nowMs = esp_timer_get_time() / 1000;
+    int availableMv = 0;
+    {
+        const std::lock_guard cacheLock(s_cacheMutex);
+        s_cache.record(mv, nowMs);
+        availableMv = s_cache.availableMv(nowMs);
+    }
+    if (availableMv != s_lastPublishedMv) {
+        s_lastPublishedMv = availableMv;
         sseMarkDirty(kSseDevice);
     }
-    ESP_LOGD(TAG, "VBAT %d mV (%d%%)", mv, pct);
+    if (mv == 0) {
+        ESP_LOGW(TAG, "VBAT ADC failed; cached mV=%d", availableMv);
+        return -1;
+    }
+    return batteryPctFromMilliVolts(mv);
 }
 
-int batteryMilliVolts() { return s_batteryMv.load(std::memory_order_relaxed); }
+int batteryMilliVolts() {
+    const std::lock_guard lock(s_cacheMutex);
+    return s_cache.availableMv(esp_timer_get_time() / 1000);
+}
 
-int batteryPercent() { return s_batteryPct.load(std::memory_order_relaxed); }
+BatteryReading batteryReading() {
+    const int mv = batteryMilliVolts();
+    return {mv, mv > 0 ? batteryPctFromMilliVolts(mv) : -1};
+}
+
+int batteryPercent() { return batteryReading().pct; }
 
 void batteryCutLatch() {
     digitalWrite(pins::kBatControl, LOW);

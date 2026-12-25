@@ -59,25 +59,19 @@ static void mqttLoopApplyWifiPowerSaveOnConnectChange(bool connected, bool &wasC
         wlanSetStaPowerSaveMqttActive(false);
     }
     if (connected && !wasConnected) {
-        portENTER_CRITICAL(&s_mqttBackoffMux);
-        lastMqttAttemptAt = 0;
-        mqttBackoffMs = 0;
-        mqttCurrentBackoffMs = kMqttBackoffInitialMs;
-        portEXIT_CRITICAL(&s_mqttBackoffMux);
         wlanSetStaPowerSaveMqttActive(true);
     }
     wasConnected = connected;
 }
 
-static void mqttLoopTryReconnect(MqttConfig &loopCfg, unsigned long now) {
-    const bool pending = s_connectPending.load(std::memory_order_acquire);
-    const bool connected = mqttIsConnected();
-    if (connected || pending) {
-        return;
-    }
-
+static void mqttLoopTryReconnect(MqttConfig &loopCfg) {
     bool backoffElapsed = false;
     portENTER_CRITICAL(&s_mqttBackoffMux);
+    if (s_connectPending.load(std::memory_order_acquire) || mqttIsConnected()) {
+        portEXIT_CRITICAL(&s_mqttBackoffMux);
+        return;
+    }
+    const unsigned long now = millis();
     backoffElapsed = mqttBackoffMs == 0UL || ((now - lastMqttAttemptAt) >= mqttBackoffMs);
     if (backoffElapsed) {
         lastMqttAttemptAt = now;
@@ -188,13 +182,11 @@ void mqttLoop() {
         return;
     }
 
-    const unsigned long now = millis();
-
     static bool wasConnected = false;
     const bool connected = mqttIsConnected();
     mqttLoopApplyWifiPowerSaveOnConnectChange(connected, wasConnected);
 
-    mqttLoopTryReconnect(s_loopCfg, now);
+    mqttLoopTryReconnect(s_loopCfg);
 }
 
 void mqttPostponeConnect(unsigned long delayMs) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 
 #include "constants.hpp"
 #include "mqtt_config.hpp"
@@ -45,12 +46,23 @@ auto mqttCfgConsumeDirtySnapshotNeeded() -> bool;
 
 /** True when pending differs from active (saved banner still applying). */
 auto mqttCfgHasUnappliedPending() -> bool;
+/** Clear applyPending under the config lock, returning false if a newer snapshot needs applying. */
+auto mqttCfgFinishApplyIfCurrent() -> bool;
 
 /** True when active in-RAM config matches persisted NVS (no write needed). */
 auto mqttCfgMatchesNvs() -> bool;
 
-/** True when two config snapshots are identical. */
-auto mqttCfgEquals(const MqttConfig *a, const MqttConfig *b) -> bool;
+/** Ignore padding and stale bytes after string terminators (e.g. shortened web inputs). */
+inline auto mqttCfgEquals(const MqttConfig *a, const MqttConfig *b) -> bool {
+    return a != nullptr && b != nullptr && a->port == b->port && a->tls == b->tls &&
+           std::strncmp(a->server, b->server, sizeof(a->server)) == 0 &&
+           std::strncmp(a->username, b->username, sizeof(a->username)) == 0 &&
+           std::strncmp(a->password, b->password, sizeof(a->password)) == 0 &&
+           std::strncmp(a->topicPub, b->topicPub, sizeof(a->topicPub)) == 0 &&
+           std::strncmp(a->topicSub, b->topicSub, sizeof(a->topicSub)) == 0 &&
+           std::strncmp(a->partnerDeviceId, b->partnerDeviceId, sizeof(a->partnerDeviceId)) == 0 &&
+           std::strncmp(a->pairingDeviceId, b->pairingDeviceId, sizeof(a->pairingDeviceId)) == 0;
+}
 
 /** Snapshot with bounded wait; false if cfg mutex unavailable. */
 auto mqttCfgSnapshotTimed(MqttConfig *out, uint32_t timeoutMs) -> bool;

@@ -19,10 +19,7 @@
 <button
   disabled={disabled || loading}
   aria-busy={loading || undefined}
-  class={cn(
-    "inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-accent transition enabled:hover:bg-surface-hover disabled:opacity-50 focus-ring",
-    className,
-  )}
+  class={cn("action-button px-2 text-accent enabled:hover:bg-surface-hover focus-ring", className)}
   {...rest}
 >
   <span class="inline-flex items-center justify-center gap-2">

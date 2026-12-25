@@ -20,6 +20,7 @@ class Jd79660Hw {
 
     void reset(uint16_t resetDurationMs);
     void waitWhileBusy(uint32_t timeoutUs = 50'000'000UL);
+    bool busyTimedOut() const { return busyTimedOut_; }
 
     void writeCommand(uint8_t cmd);
     void writeData(uint8_t data);
@@ -40,6 +41,7 @@ class Jd79660Hw {
     int16_t busy_;
     SPIClass *spi_ = &SPI;
     SPISettings spiSettings_{4'000'000, MSBFIRST, SPI_MODE0};
+    bool busyTimedOut_ = false;
     BusyCallback busyCb_ = nullptr;
     const void *busyCbParam_ = nullptr;
 };

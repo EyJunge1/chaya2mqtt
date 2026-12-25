@@ -75,6 +75,14 @@ inline auto wlanRecoveryDecide(bool apMode, bool staConnectedOk, bool otaBlockin
     return WlanRecoveryAction::None;
 }
 
+/** Without a synced date we cannot charge a restart to the daily budget. */
+inline auto recoveryRestartsUsed(uint32_t day, uint32_t storedDay, uint8_t storedCount) -> uint8_t {
+    if (day == 0U) {
+        return kWlanRecoveryMaxRestartsPerDay;
+    }
+    return day == storedDay ? storedCount : 0U;
+}
+
 struct RecoveryRestartNote {
     uint32_t day = 0U;
     uint8_t n = 0U;

@@ -2,11 +2,13 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { cn } from "../ui/cn.ts";
 
+  import { BADGE } from "../ui/styles.ts";
+
   export type BadgeTone = "neutral" | "muted";
 
   const toneClass: Record<BadgeTone, string> = {
-    neutral: "border-border bg-surface text-text-bright",
-    muted: "border-border bg-bg text-muted",
+    neutral: "text-text-bright",
+    muted: "text-muted",
   };
 
   const dotClass: Record<BadgeTone, string> = {
@@ -27,13 +29,7 @@
     class?: string;
   } & HTMLAttributes<HTMLSpanElement> = $props();
 
-  const classes = $derived(
-    cn(
-      "inline-flex select-none items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition",
-      toneClass[tone],
-      className,
-    ),
-  );
+  const classes = $derived(cn(BADGE, toneClass[tone], className));
 </script>
 
 <span class={classes} {...rest}>

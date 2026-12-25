@@ -34,6 +34,16 @@ Flash key-value store. Namespaces and key names:
 | --- | --- |
 | `counter` | Absolute RX |
 | `sentCount` | Absolute TX |
-| `baseBlob` | Baselines when UI hits `999+` cap |
+| `baseBlob` | Display baselines for periodic and cap resets |
+| `historyV1` | Legacy history, read on upgrade if V2 is absent |
+| `historyV2` | Pair identities, raw checkpoints, combined total, last receipt, streaks, seven UTC days and a rolling 120-month archive |
+
+The archive starts with the first live, clock-synced heart after pairing or upgrade. V1 totals, streaks and days survive migration; older months are not reconstructed. Each slot stores the cumulative total at the last observation and the number of dated live events (both directions). A replayed counter can advance the total but cannot date missing hearts. Unobserved months are gaps, not zeros. This archive is local to the board, not synchronized over MQTT.
+
+On Home, enlarge **Total Hearts** for the cumulative graph or add **Monthly activity** under **Customize statistics**. The latter shows the latest recorded month in the small tile. Both graphs use MM/YY and page through six months at a time.
+
+Home statistics start with the stored absolute RX and TX counts on upgrade; there is no retrospective daily history. Changing either pairing ID clears the statistics. A factory reset removes the whole namespace. Like the counters, history writes are debounced for 30 seconds and flushed on orderly shutdown.
+
+A mutual day requires at least one sent and one received heart. Today's unfinished day does not break yesterday's streak. Only live increments observed with a synchronized clock populate day slots. Missing days stay unknown. Retained MQTT snapshots can reconcile the total against a known checkpoint, but never create dated activity or refresh the last receipt. The first retained value for a new pairing establishes its baseline.
 
 Wipe: [FACTORY_RESET.md](FACTORY_RESET.md). Identity: [IDENTITY.md](IDENTITY.md).

@@ -87,6 +87,11 @@ void wlanHandleStaReconnectNetCmd() {
         ESP_LOGW(TAG, "WLAN disconnected, soft reconnect (fails=%u reason=%u)...", static_cast<unsigned>(fails),
                  static_cast<unsigned>(reason));
         wlanWifiApiLock();
+        if (wlanEpdRefreshActive()) {
+            wlanWifiApiUnlock();
+            s_staReconnectWorkPending.store(true, std::memory_order_release);
+            return;
+        }
         const bool connected = WiFi.status() == WL_CONNECTED && WiFi.localIP()[0] != 0;
         if (connected) {
             wlanWifiApiUnlock();

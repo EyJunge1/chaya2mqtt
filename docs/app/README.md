@@ -12,6 +12,7 @@ how button / web / OTA fit together. Package layout stays in
 | [SETUP.md](SETUP.md) | SoftAP, pairing overview |
 | [WIFI.md](WIFI.md) | STA / SoftAP / recovery / captive |
 | [MQTT.md](MQTT.md) | Session, reconnect, backoff |
+| [MQTT_COMMANDS.md](MQTT_COMMANDS.md) | Topics, payloads and Mosquitto examples |
 | [HEARTS.md](HEARTS.md) | Send / receive, topics, counters |
 | [IDENTITY.md](IDENTITY.md) | Device vs pairing ID, multi-board |
 | [DISPLAY.md](DISPLAY.md) | E-Ink views |

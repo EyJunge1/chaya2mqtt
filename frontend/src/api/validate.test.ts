@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseOtaStatus, parseWifiScanSnapshot } from "./validate";
+import { parseChayaStatus, parseOtaStatus, parseWifiScanSnapshot } from "./validate";
 
 describe("parseOtaStatus", () => {
   it("accepts a valid payload", () => {
@@ -51,4 +51,24 @@ describe("parseWifiScanSnapshot", () => {
     expect(() => parseWifiScanSnapshot({ status: "ready" })).toThrow(/aps/);
     expect(() => parseWifiScanSnapshot({ status: "scanning" })).toThrow(/status/);
   });
+});
+
+it("preserves valid heart history and ignores invalid or legacy history", () => {
+  const stats = {
+    total: 17,
+    day: 21000,
+    lastRx: 0,
+    streak: 2,
+    best: 3,
+    days: [null, null, null, null, null, [2, 3], [1, 1]],
+  };
+  expect(parseChayaStatus({ stats }).stats).toEqual(stats);
+  const archive = { ...stats, firstMonth: 670, months: [[12, 3], null, [17, 0]] };
+  expect(parseChayaStatus({ stats: archive }).stats).toEqual(archive);
+  expect(parseChayaStatus({ stats: { ...archive, months: [[1, -1]] } }).stats).toBeUndefined();
+  expect(parseChayaStatus({ rx: 4 }).stats).toBeUndefined();
+  expect(parseChayaStatus({ stats: { ...stats, days: [] } }).stats).toBeUndefined();
+  expect(
+    parseChayaStatus({ stats: { ...stats, days: Array(7).fill([-1, 0]) } }).stats,
+  ).toBeUndefined();
 });

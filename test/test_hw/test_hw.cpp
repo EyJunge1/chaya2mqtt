@@ -25,6 +25,22 @@ void test_battery_pct_curve() {
     TEST_ASSERT_EQUAL_INT(100, batteryPctFromMilliVolts(4300));
 }
 
+void test_battery_cache_expiry_and_recovery() {
+    BatteryCache cache{};
+    constexpr int64_t start = 4294967290LL;
+    cache.record(0, start);
+    TEST_ASSERT_EQUAL_INT(0, cache.availableMv(start));
+    cache.record(3900, start);
+    cache.record(0, start + kBatteryPollMs);
+    TEST_ASSERT_EQUAL_INT(3900, cache.availableMv(start + 2 * kBatteryPollMs - 1));
+    TEST_ASSERT_EQUAL_INT(0, cache.availableMv(start + 2 * kBatteryPollMs));
+    TEST_ASSERT_TRUE(batteryCriticalLow(-1));
+    TEST_ASSERT_TRUE(displayBatteryIcon(-1) == DisplayBatteryIcon::Unknown);
+    cache.record(3300, start + 3 * kBatteryPollMs);
+    TEST_ASSERT_EQUAL_INT(3300, cache.availableMv(start + 3 * kBatteryPollMs));
+    TEST_ASSERT_EQUAL_INT(0, batteryPctFromMilliVolts(cache.availableMv(start + 3 * kBatteryPollMs)));
+}
+
 void test_battery_pack_mv_skips_zero_adc_samples() {
     constexpr int kRatio = 2;
     const int allGood[] = {2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000};
@@ -197,6 +213,29 @@ void test_display_heart_redraw_skip_then_content() {
         static_cast<int>(displayHeartRedrawDecide(2, 1, INT32_MIN, INT32_MIN, false, false, 1500UL, 1500UL, kMin)));
 }
 
+void test_led_refresh_replaces_deadline_and_preserves_hold() {
+    LedRefreshState pulse{};
+    pulse.begin(false);
+    pulse.endAfter(100, 50);
+    pulse.begin(false);
+    pulse.expire(150);
+    TEST_ASSERT_TRUE(pulse.wanted);
+    pulse.endAfter(150, 50);
+    pulse.begin(true);
+    pulse.begin(false);
+    pulse.endAfter(160, 10);
+    pulse.expire(200);
+    TEST_ASSERT_TRUE(pulse.wanted);
+
+    pulse = {};
+    pulse.begin(false);
+    pulse.endAfter(UINT32_MAX - 9U, 20);
+    pulse.expire(9);
+    TEST_ASSERT_TRUE(pulse.wanted);
+    pulse.expire(10);
+    TEST_ASSERT_FALSE(pulse.wanted);
+}
+
 void test_led_refresh_end_after_respects_hold() {
     TEST_ASSERT_TRUE(ledRefreshEndAfterApplies(false));
     TEST_ASSERT_FALSE(ledRefreshEndAfterApplies(true));
@@ -265,6 +304,18 @@ void test_display_link_offline_grace() {
     TEST_ASSERT_EQUAL_INT(static_cast<int>(DisplayHeartIcon::Filled),
                           static_cast<int>(displayHeartIconDecide(true, false, false, 999999, kDisplayOfflineGraceMs, apSt)));
     TEST_ASSERT_EQUAL_UINT(0UL, apSt.outageSinceMs);
+}
+
+void test_timers_start_at_millis_zero() {
+    DisplayLinkState link{};
+    TEST_ASSERT_TRUE(displayHeartIconDecide(false, false, false, 0, 100, link) == DisplayHeartIcon::Filled);
+    TEST_ASSERT_TRUE(displayHeartIconDecide(false, false, false, 0, 100, link) == DisplayHeartIcon::Filled);
+    TEST_ASSERT_TRUE(displayHeartIconDecide(false, false, false, 100, 100, link) == DisplayHeartIcon::Crack);
+
+    SoftOffReleaseSettle settle{};
+    TEST_ASSERT_FALSE(softOffReleaseSettled(settle, 1, 0, 300));
+    TEST_ASSERT_FALSE(softOffReleaseSettled(settle, 1, 299, 300));
+    TEST_ASSERT_TRUE(softOffReleaseSettled(settle, 1, 300, 300));
 }
 
 void test_display_link_millis_wrap() {
@@ -401,6 +452,7 @@ void test_debounce_resets_timer_on_bounce() {
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_battery_pct_curve);
+    RUN_TEST(test_battery_cache_expiry_and_recovery);
     RUN_TEST(test_battery_pack_mv_skips_zero_adc_samples);
     RUN_TEST(test_audio_quiet_hours);
     RUN_TEST(test_audio_playback_gates);
@@ -413,10 +465,12 @@ int main(int, char **) {
     RUN_TEST(test_display_heart_skip_then_defer_keeps_pending);
     RUN_TEST(test_display_heart_redraw_skip_then_content);
     RUN_TEST(test_led_refresh_end_after_respects_hold);
+    RUN_TEST(test_led_refresh_replaces_deadline_and_preserves_hold);
     RUN_TEST(test_led_tx_phase_allows_send_start);
     RUN_TEST(test_led_tx_phase_can_finish_to_background);
     RUN_TEST(test_audio_overflow_drain_skips_same_kind);
     RUN_TEST(test_display_link_offline_grace);
+    RUN_TEST(test_timers_start_at_millis_zero);
     RUN_TEST(test_display_link_millis_wrap);
     RUN_TEST(test_led_pattern_three_blinks);
     RUN_TEST(test_led_pattern_single_pulse_no_off);

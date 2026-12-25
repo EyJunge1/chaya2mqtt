@@ -5,7 +5,7 @@ export interface DeviceInfo {
   version: string;
   mode: DeviceMode;
   deviceId: string;
-  /** Pack millivolts (GPIO4 × 2). Always present. */
+  /** Pack millivolts (GPIO4 × 2); 0 means no valid reading. */
   batteryMv: number;
   /** Coarse LiPo estimate 0–100. Always present. */
   batteryPct: number;
@@ -20,7 +20,20 @@ export interface DeviceBatteryEvent {
   batteryPct: number;
 }
 
+export interface HeartStats {
+  total: number;
+  streak: number;
+  best: number;
+  lastRx: number;
+  day: number;
+  days: ([number, number] | null)[];
+  /** UTC month index since January 1970. Older firmware omits the archive. */
+  firstMonth?: number;
+  months?: ([cumulative: number, activity: number] | null)[];
+}
+
 export interface ChayaStatus {
+  stats?: HeartStats;
   rx: number;
   tx: number;
   connected: boolean;

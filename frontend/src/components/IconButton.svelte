@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { HTMLButtonAttributes } from "svelte/elements";
   import { cn } from "../ui/cn.ts";
-  import { HOVER_SURFACE } from "../ui/styles.ts";
 
   const sizeClass = {
     sm: "size-8",
@@ -21,15 +20,6 @@
   } & HTMLButtonAttributes = $props();
 </script>
 
-<button
-  {type}
-  class={cn(
-    "inline-flex shrink-0 items-center justify-center rounded-lg text-muted transition focus-ring",
-    HOVER_SURFACE,
-    sizeClass[size],
-    className,
-  )}
-  {...rest}
->
+<button {type} class={cn("header-icon", sizeClass[size], className)} {...rest}>
   {@render children()}
 </button>

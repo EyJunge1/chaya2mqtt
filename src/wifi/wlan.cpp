@@ -346,8 +346,9 @@ void wlanLoop() {
             MDNS.end();
             if (!MDNS.begin(staHostname)) {
                 ESP_LOGW(TAG, "mDNS.begin after GOT_IP failed");
+            } else {
+                MDNS.addService("http", "tcp", 80);
             }
-            MDNS.addService("http", "tcp", 80);
         }
     }
 }
@@ -375,14 +376,15 @@ void wlanSetStaPowerSaveMqttActive(bool mqttSessionActive) {
         return;
     }
     // During EPD refresh keep TX low; defer "radio fully awake" until the panel finishes.
-    if (!mqttSessionActive && s_epdRefreshActive.load(std::memory_order_acquire)) {
+    wlanWifiApiLock();
+    if (!mqttSessionActive && wlanEpdRefreshActive()) {
         s_epdDeferredPsWake.store(true, std::memory_order_release);
+        wlanWifiApiUnlock();
         return;
     }
     if (!mqttSessionActive) {
         s_epdDeferredPsWake.store(false, std::memory_order_release);
     }
-    wlanWifiApiLock();
     if (mqttSessionActive) {
         if (WiFi.status() != WL_CONNECTED || WiFi.localIP()[0] == 0) {
             wlanWifiApiUnlock();

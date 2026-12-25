@@ -35,34 +35,19 @@ DEFINE_LOG_TAG("MQTT");
 static std::atomic<bool> s_mqttPublishBlocked{false};
 static portMUX_TYPE s_publishAckMux = portMUX_INITIALIZER_UNLOCKED;
 static MqttPublishAckState s_publishAckState{};
-static std::atomic<unsigned long> s_publishAckStartedMs{0};
-static std::atomic<bool> s_ackTimerArmed{false};
+static unsigned long s_publishAckStartedMs = 0;
+static bool s_ackTimerArmed = false;
 
 namespace {
 
 enum class PublishAsyncState : uint8_t { Idle = 0, Pending = 1, Ok = 2, Fail = 3 };
 std::atomic<uint8_t> s_publishAsync{std::to_underlying(PublishAsyncState::Idle)};
 
-bool publishAckPending() {
-    portENTER_CRITICAL(&s_publishAckMux);
-    const bool pending = mqttPublishAckIsPending(s_publishAckState);
-    portEXIT_CRITICAL(&s_publishAckMux);
-    return pending;
-}
-
 bool publishAckBlocksNewPublish() {
     portENTER_CRITICAL(&s_publishAckMux);
     const bool blocked = mqttPublishAckBlocksNewPublish(s_publishAckState);
     portEXIT_CRITICAL(&s_publishAckMux);
     return blocked;
-}
-
-void resetAckStateUnlessPending() {
-    portENTER_CRITICAL(&s_publishAckMux);
-    if (!mqttPublishAckIsReserved(s_publishAckState)) {
-        s_publishAckState = MqttPublishAckState{};
-    }
-    portEXIT_CRITICAL(&s_publishAckMux);
 }
 
 void completePublishAsync(PublishAsyncState state) {
@@ -73,21 +58,21 @@ void completePublishAsync(PublishAsyncState state) {
 void failPendingPublishAck(uint32_t clientGeneration) {
     portENTER_CRITICAL(&s_publishAckMux);
     const bool failed = mqttPublishAckFail(&s_publishAckState, clientGeneration);
-    portEXIT_CRITICAL(&s_publishAckMux);
     if (failed) {
-        s_ackTimerArmed.store(false, std::memory_order_release);
+        s_ackTimerArmed = false;
         completePublishAsync(PublishAsyncState::Fail);
     }
+    portEXIT_CRITICAL(&s_publishAckMux);
 }
 
 void failPendingPublishAckIfPending(uint32_t clientGeneration) {
     portENTER_CRITICAL(&s_publishAckMux);
     const bool failed = mqttPublishAckFailIfPending(&s_publishAckState, clientGeneration);
-    portEXIT_CRITICAL(&s_publishAckMux);
     if (failed) {
-        s_ackTimerArmed.store(false, std::memory_order_release);
+        s_ackTimerArmed = false;
         completePublishAsync(PublishAsyncState::Fail);
     }
+    portEXIT_CRITICAL(&s_publishAckMux);
 }
 
 void applySuccessfulPublishSideEffects(int expected) {
@@ -115,57 +100,41 @@ void mqttHandlePublishedAck(int messageId, uint32_t clientGeneration) {
     const bool confirmed = mqttPublishAckConfirm(&s_publishAckState, messageId, clientGeneration);
     if (confirmed) {
         expected = s_publishAckState.expectedCounter;
+        s_ackTimerArmed = false;
         completePublishAsync(PublishAsyncState::Ok);
     }
     portEXIT_CRITICAL(&s_publishAckMux);
     if (!confirmed) {
         return;
     }
-    s_ackTimerArmed.store(false, std::memory_order_release);
     applySuccessfulPublishSideEffects(expected);
 }
 
 void mqttAbortPendingPublish(uint32_t clientGeneration) { failPendingPublishAckIfPending(clientGeneration); }
 
 void mqttAbortPendingPublish() {
-    uint32_t generation = 0;
     portENTER_CRITICAL(&s_publishAckMux);
-    const bool ackPending = mqttPublishAckIsPending(s_publishAckState);
-    if (ackPending) {
-        generation = s_publishAckState.clientGeneration;
-        portEXIT_CRITICAL(&s_publishAckMux);
-        // failPendingPublishAck no-op if Confirm already set Acked — do not CAS Ok→Fail.
-        failPendingPublishAck(generation);
-        return;
+    // Starting stays reserved so Attach can bind the message ID after publish returns.
+    if (mqttPublishAckFailIfPending(&s_publishAckState, s_publishAckState.clientGeneration)) {
+        s_ackTimerArmed = false;
     }
-    // BUG-MQTT-10: Starting stays reserved so Attach can bind msg-id after publish returns.
-    uint8_t expected = std::to_underlying(PublishAsyncState::Pending);
-    (void)s_publishAsync.compare_exchange_strong(expected, std::to_underlying(PublishAsyncState::Fail),
-                                                 std::memory_order_acq_rel);
+    completePublishAsync(PublishAsyncState::Fail);
     portEXIT_CRITICAL(&s_publishAckMux);
 }
 
 void mqttServicePublishAckTimeout() {
-    const bool pendingFast = publishAckPending();
-    const bool armed = s_ackTimerArmed.load(std::memory_order_acquire);
-    const unsigned long started = s_publishAckStartedMs.load(std::memory_order_acquire);
-    if (!mqttPublishAckTimeoutDue(pendingFast, armed, started, millis(), kMqttPublishAckWaitMs)) {
-        return;
-    }
-
-    uint32_t generation = 0;
-    bool pending = false;
     portENTER_CRITICAL(&s_publishAckMux);
-    pending = mqttPublishAckIsPending(s_publishAckState);
-    if (pending) {
-        generation = s_publishAckState.clientGeneration;
+    const bool expired = mqttPublishAckTimeoutDue(mqttPublishAckIsPending(s_publishAckState), s_ackTimerArmed,
+                                                  s_publishAckStartedMs, millis(), kMqttPublishAckWaitMs);
+    if (expired) {
+        mqttPublishAckFailIfPending(&s_publishAckState, s_publishAckState.clientGeneration);
+        s_ackTimerArmed = false;
+        completePublishAsync(PublishAsyncState::Fail);
     }
     portEXIT_CRITICAL(&s_publishAckMux);
-    if (!pending) {
-        return;
+    if (expired) {
+        ESP_LOGW(TAG, "QoS 1 PUBACK timeout (wait_ms=%lu)", static_cast<unsigned long>(kMqttPublishAckWaitMs));
     }
-    ESP_LOGW(TAG, "QoS 1 PUBACK timeout (wait_ms=%lu)", static_cast<unsigned long>(kMqttPublishAckWaitMs));
-    failPendingPublishAckIfPending(generation);
 }
 
 /** Start QoS-1 publish; does not block the network task on PUBACK (STAB-04 / PERF-01). */
@@ -224,8 +193,7 @@ static MqttChayaPublishTry mqttPublishChayaLocked() {
         ESP_LOGW(TAG, "Publish skipped: previous QoS 1 acknowledgement pending");
         return MqttChayaPublishTry::Fail;
     }
-    mqttClientUnlock();
-
+    // Teardown must not destroy cli between reservation, publish and message-ID binding.
     const int pid = esp_mqtt_client_publish(cli, topicPub, buf, static_cast<int>(strlen(buf)), 1, 1);
     bool published = false;
     bool alreadyAcked = false;
@@ -239,10 +207,15 @@ static MqttChayaPublishTry mqttPublishChayaLocked() {
             if (alreadyAcked) {
                 expected = s_publishAckState.expectedCounter;
                 completePublishAsync(PublishAsyncState::Ok);
+            } else {
+                s_publishAckStartedMs = millis();
+                s_ackTimerArmed = true;
             }
         }
         portEXIT_CRITICAL(&s_publishAckMux);
-    } else {
+    }
+    mqttClientUnlock();
+    if (pid < 0) {
         failPendingPublishAck(clientGeneration);
         ESP_LOGW(TAG, "Publish failed: esp_mqtt_client_publish returned %d", pid);
         return MqttChayaPublishTry::Fail;
@@ -253,13 +226,10 @@ static MqttChayaPublishTry mqttPublishChayaLocked() {
         return MqttChayaPublishTry::Fail;
     }
     if (alreadyAcked) {
-        s_ackTimerArmed.store(false, std::memory_order_release);
         applySuccessfulPublishSideEffects(expected);
         ESP_LOGD(TAG, "Published chaya QoS 1 → %s payload=%s (msg_id=%d, late PUBACK)", topicPub, buf, pid);
         return MqttChayaPublishTry::Ok;
     }
-    s_publishAckStartedMs.store(millis(), std::memory_order_release);
-    s_ackTimerArmed.store(true, std::memory_order_release);
     ESP_LOGD(TAG, "Published chaya QoS 1 → %s payload=%s (msg_id=%d)", topicPub, buf, pid);
     return MqttChayaPublishTry::Ok;
 }
@@ -282,10 +252,16 @@ MqttChayaPublishAsync mqttRequestChayaPublishAsync() {
         mqttAbortPendingPublish();
         return MqttChayaPublishAsync::Fail;
     }
-    uint8_t expected = std::to_underlying(PublishAsyncState::Idle);
-    if (s_publishAsync.compare_exchange_strong(expected, std::to_underlying(PublishAsyncState::Pending),
-                                               std::memory_order_acq_rel)) {
-        resetAckStateUnlessPending();
+    // Never let an aborted but still reserved publish complete a subsequent request.
+    portENTER_CRITICAL(&s_publishAckMux);
+    const bool start = s_publishAsync.load(std::memory_order_acquire) == std::to_underlying(PublishAsyncState::Idle) &&
+                       !mqttPublishAckIsReserved(s_publishAckState);
+    if (start) {
+        s_publishAckState = MqttPublishAckState{};
+        s_publishAsync.store(std::to_underlying(PublishAsyncState::Pending), std::memory_order_release);
+    }
+    portEXIT_CRITICAL(&s_publishAckMux);
+    if (start) {
         if (!netCmdTrySend(NetCmd::ChayaPublish)) {
             ESP_LOGW(TAG, "ChayaPublish netCmd queue full — keeping pending for retry");
             return MqttChayaPublishAsync::Pending;

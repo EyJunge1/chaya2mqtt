@@ -2,7 +2,7 @@
   import { i18n } from "../i18n/i18n.svelte.ts";
   import type { IconComponent } from "../nav/settingsNav.ts";
   import { cn } from "../ui/cn.ts";
-  import { HOVER_ROW } from "../ui/styles.ts";
+  import { BADGE } from "../ui/styles.ts";
   import Badge from "./Badge.svelte";
   import Link from "./Link.svelte";
 
@@ -36,11 +36,7 @@
     {href}
     aria-label={ariaLabel}
     title={detail}
-    class={cn(
-      "inline-flex select-none items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-text-bright transition focus-ring",
-      "cursor-pointer",
-      HOVER_ROW,
-    )}
+    class={cn(BADGE, "text-text-bright hover:bg-black/10 dark:hover:bg-white/20 focus-ring")}
   >
     {#if Icon}
       <Icon size={16} class={iconClass} aria-hidden="true" />

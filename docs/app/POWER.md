@@ -14,8 +14,16 @@ Normal run does **not** use light sleep (Web + MQTT stay responsive).
 
 ## Battery sense
 
-GPIO **4** ADC divider; `VBAT ≈ VADC × 2`. `batteryPoll` (app task) feeds SSE
-`device`. Critical low: settings reboot / factory APIs return **503**.
+GPIO **4** ADC divider; `VBAT ≈ VADC × 2`. Every 30 s the app averages the
+positive samples from eight ADC reads. If all fail, the last good reading
+remains valid for up to 60 s from its original timestamp. Without a valid
+reading, the device API and SSE `device` send `batteryMv: 0, batteryPct: 0`;
+the dashboard reports unavailable and E-Ink omits the icon. A measured 0%
+still has positive millivolts.
+
+Battery-protected routes return **503** below 10% or when unavailable
+(`battery_unavailable`). OTA installation requires a fresh reading of at
+least 20%, even if a cached reading is still valid.
 
 ## Soft-off
 

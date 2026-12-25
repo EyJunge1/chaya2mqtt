@@ -1,3 +1,5 @@
+import type { HeartStats } from "../src/api/types";
+
 export type MockMode = "ap" | "sta";
 
 export const MOCK_SCENARIOS = [
@@ -92,6 +94,7 @@ export interface MockState {
   version: string;
   hostname: string;
   deviceId: string;
+  stats: HeartStats;
   rx: number;
   tx: number;
   mqttConnected: boolean;
@@ -377,6 +380,31 @@ export function createInitialState(scenario: MockScenario = "sta-connected"): Mo
     version: "dev-sim",
     hostname: `chaya2mqtt-${deviceId}`,
     deviceId,
+    stats: {
+      total: 1284,
+      firstMonth: (new Date().getUTCFullYear() - 1970) * 12 + new Date().getUTCMonth() - 5,
+      months: [
+        [120, 120],
+        [360, 240],
+        [520, 160],
+        [820, 300],
+        [1030, 210],
+        [1284, 254],
+      ],
+      day: Math.floor(Date.now() / 86400000),
+      streak: 3,
+      best: 24,
+      lastRx: Math.floor(Date.now() / 1000) - 1380,
+      days: [
+        [3, 2],
+        [0, 0],
+        [1, 3],
+        [0, 2],
+        [2, 1],
+        [1, 4],
+        [3, 5],
+      ],
+    },
     rx: 3,
     tx: 7,
     mqttConnected: true,
@@ -432,6 +460,7 @@ export function createInitialState(scenario: MockScenario = "sta-connected"): Mo
     },
   };
   applyScenario(state, scenario);
+  if (!state.mqtt.partnerId) clearHeartStats(state);
   return state;
 }
 
@@ -906,8 +935,22 @@ export function emit(event: string, data: unknown): void {
   for (const fn of listeners) fn(event, data);
 }
 
+export function clearHeartStats(target: MockState) {
+  target.stats = {
+    firstMonth: 0,
+    months: [],
+    total: 0,
+    streak: 0,
+    best: 0,
+    day: Math.floor(Date.now() / 86400000),
+    lastRx: 0,
+    days: [null, null, null, null, null, null, [0, 0]],
+  };
+}
+
 export function chayaPayload() {
   return {
+    stats: state.stats,
     rx: state.rx,
     tx: state.tx,
     connected: state.mqttConnected,

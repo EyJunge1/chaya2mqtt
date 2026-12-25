@@ -2,6 +2,7 @@
 
 #include "async/task_handles.hpp"
 #include "config/nvs_keys.hpp"
+#include "history.hpp"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -15,6 +16,8 @@ extern std::atomic<int> heartSentCounter;
 extern std::atomic<int> counterBaseline;
 extern std::atomic<int> sentCountBaseline;
 
+extern HeartHistory s_heartHistory;
+extern uint32_t s_historyRevision;
 extern portMUX_TYPE s_heartDisplayMux;
 extern std::atomic<uint32_t> s_lastResetCalendarDayUtc;
 
@@ -34,11 +37,12 @@ class DebouncedChayaCounter {
 
     void syncAfterExternalLoad(unsigned long ms);
     void resetCommittedAndTimestamps(unsigned long ms);
-    bool save();
+
     void maybeSave();
     void flushIfDirty();
 
   private:
+    bool save(int snapshot);
     std::atomic<int> *value_;
     const char *nvsKey_;
     const char *saveFailMsg_;

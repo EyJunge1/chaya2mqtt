@@ -36,17 +36,19 @@ DEFINE_LOG_TAG("SSE");
 
 namespace {
 
-AsyncEventSource s_events("/events");
+// Registered once before the app task starts; AsyncWebServer owns the handler.
+AsyncEventSource *s_events = nullptr;
 
 constexpr size_t kMaxSseClients = 6U;
 constexpr uint32_t kSseKeepaliveMs = 8000U;
 
 // ESP32Async connect gate: client cap. Host is the server middleware.
-AsyncAuthorizationMiddleware s_sseConnectGate([](AsyncWebServerRequest *) { return s_events.count() < kMaxSseClients; });
+AsyncAuthorizationMiddleware s_sseConnectGate([](AsyncWebServerRequest *) { return s_events->count() < kMaxSseClients; });
 
 std::atomic<bool> s_loggedFirstSseClient{false};
 
 bool s_haveLastChaya = false;
+uint32_t s_lastHistoryRevision = 0;
 int s_lastRx = 0;
 int s_lastTx = 0;
 bool s_lastMqttConn = false;
@@ -79,9 +81,10 @@ static void onEsConnect(AsyncEventSourceClient *) {
     sseMarkDirty(kSseAll);
 }
 
-static size_t buildChayaPayload(int rx, int tx, bool connected, bool configured, bool paired, char *buf, size_t bufLen) {
+static size_t buildChayaPayload(const HeartSnapshot &snap, bool connected, bool configured, bool paired, char *buf,
+                                size_t bufLen) {
     JsonDocument doc;
-    fillChayaJson(doc.to<JsonObject>(), rx, tx, connected, configured, paired);
+    fillChayaJson(doc.to<JsonObject>(), snap, connected, configured, paired);
     return webSerializeJson(doc, buf, bufLen);
 }
 
@@ -110,7 +113,7 @@ static bool sseSendEvent(const char *event, const char *buf, size_t n, size_t bu
     if (event == nullptr || buf == nullptr || n == 0U || n >= bufLen) {
         return false;
     }
-    return s_events.send(buf, event) == AsyncEventSource::ENQUEUED;
+    return s_events->send(buf, event) == AsyncEventSource::ENQUEUED;
 }
 
 } // namespace
@@ -134,24 +137,27 @@ bool webWifiStaNetSnapshotOrCached(WifiStaNetFields *out) {
 }
 
 void webEventsRegister(AsyncWebServer &ws) {
-    s_events.addMiddleware(&s_sseConnectGate);
-    s_events.onConnect(onEsConnect);
-    ws.addHandler(&s_events);
+    s_events = new AsyncEventSource("/events");
+    s_events->addMiddleware(&s_sseConnectGate);
+    s_events->onConnect(onEsConnect);
+    ws.addHandler(s_events);
 }
 
 void webEventsTick() {
-    if (s_events.count() == 0) {
+    if (s_events == nullptr || s_events->count() == 0) {
         return;
     }
 
     static uint32_t s_lastWorkMs = 0U;
 
     const uint32_t nowMs = millis();
-    const uint32_t pending = sseConsumeDirty();
+    static uint32_t retryBits = 0U; // App task only.
+    const uint32_t pending = sseConsumeDirty() | retryBits;
     bool keepalive = false;
     const uint32_t selected = sseTickSelectBits(pending, nowMs, s_lastWorkMs, kSseKeepaliveMs, &keepalive);
-    const bool force = sseTickForceSnapshot(selected);
     const uint32_t workBits = sseTickMaskForApMode(selected, configIsApMode());
+    const uint32_t forced = sseTickForcedBits(selected, workBits, retryBits);
+    retryBits = 0U;
     if (workBits == 0U) {
         return;
     }
@@ -163,8 +169,7 @@ void webEventsTick() {
     const bool wantOta = (workBits & kSseOta) != 0U;
     const bool wantDevice = (workBits & kSseDevice) != 0U;
 
-    int rx = 0;
-    int tx = 0;
+    static HeartSnapshot snap{}; // App task only; includes the monthly archive.
     bool mqttLineOk = false;
     bool mqttPageRelevant = false;
     bool mqttPaired = false;
@@ -174,7 +179,7 @@ void webEventsTick() {
         mqttPaired = mqttCfgIsPaired();
     }
     if (wantChaya) {
-        heartCounterFillChayaDeltas(&rx, &tx);
+        heartSnapshot(snap);
     }
 
     WifiStaNetFields wifi{};
@@ -192,23 +197,25 @@ void webEventsTick() {
     int batteryMv = 0;
     int batteryPct = 0;
     if (wantDevice) {
-        batteryMv = batteryMilliVolts();
-        batteryPct = batteryPercent();
+        const auto reading = batteryReading();
+        batteryMv = reading.mv;
+        batteryPct = reading.pct;
     }
 
     // Compare only — last-sent cache is written after a successful send (RC-WEB-04).
     bool chayaDirty = false;
     bool wifiDirty = false;
-    bool mqttStatusDirty = force;
-    bool otaDirty = force;
-    bool deviceDirty = force;
+    bool mqttStatusDirty = (forced & kSseMqtt) != 0U;
+    bool otaDirty = (forced & kSseOta) != 0U;
+    bool deviceDirty = (forced & kSseDevice) != 0U;
     portENTER_CRITICAL(&s_esCacheMux);
     if (wantChaya) {
-        chayaDirty = force || !s_haveLastChaya || s_lastRx != rx || s_lastTx != tx || s_lastMqttConn != mqttLineOk ||
+        chayaDirty = (forced & kSseChaya) != 0U || !s_haveLastChaya || s_lastRx != snap.rx || s_lastTx != snap.tx ||
+                     s_lastHistoryRevision != snap.revision || s_lastMqttConn != mqttLineOk ||
                      s_lastMqttConfigured != mqttPageRelevant || s_lastMqttPaired != mqttPaired;
     }
     if (wantWifi) {
-        wifiDirty = force || keepalive || !s_haveLastWifi || s_lastWifiConnected != wifi.connected ||
+        wifiDirty = (forced & kSseWifi) != 0U || keepalive || !s_haveLastWifi || s_lastWifiConnected != wifi.connected ||
                     s_lastWifiRssi != wifi.rssi || strcmp(s_lastWifiSsid, wifi.ssid) != 0 || strcmp(s_lastWifiIp, wifi.ip) != 0 ||
                     strcmp(s_lastWifiGateway, wifi.gateway) != 0 || strcmp(s_lastWifiNetmask, wifi.netmask) != 0 ||
                     strcmp(s_lastWifiDns1, wifi.dns1) != 0 || strcmp(s_lastWifiDns2, wifi.dns2) != 0;
@@ -235,21 +242,23 @@ void webEventsTick() {
     }
     portEXIT_CRITICAL(&s_esCacheMux);
 
-    char buf[640];
+    // App task only. Allow 120 pairs of uint32 values plus the daily history.
+    static char buf[3584];
 
     if (chayaDirty) {
-        const size_t n = buildChayaPayload(rx, tx, mqttLineOk, mqttPageRelevant, mqttPaired, buf, sizeof(buf));
+        const size_t n = buildChayaPayload(snap, mqttLineOk, mqttPageRelevant, mqttPaired, buf, sizeof(buf));
         if (sseSendEvent("chaya", buf, n, sizeof(buf))) {
             portENTER_CRITICAL(&s_esCacheMux);
             s_haveLastChaya = true;
-            s_lastRx = rx;
-            s_lastTx = tx;
+            s_lastHistoryRevision = snap.revision;
+            s_lastRx = snap.rx;
+            s_lastTx = snap.tx;
             s_lastMqttConn = mqttLineOk;
             s_lastMqttConfigured = mqttPageRelevant;
             s_lastMqttPaired = mqttPaired;
             portEXIT_CRITICAL(&s_esCacheMux);
         } else {
-            sseMarkDirty(kSseChaya);
+            retryBits |= kSseChaya;
         }
     }
 
@@ -274,7 +283,7 @@ void webEventsTick() {
             s_lastWifiRssi = wifi.rssi;
             portEXIT_CRITICAL(&s_esCacheMux);
         } else {
-            sseMarkDirty(kSseWifi);
+            retryBits |= kSseWifi;
         }
     }
 
@@ -286,7 +295,7 @@ void webEventsTick() {
             s_lastMqttPageConn = mqttConnNow;
             portEXIT_CRITICAL(&s_esCacheMux);
         } else {
-            sseMarkDirty(kSseMqtt);
+            retryBits |= kSseMqtt;
         }
     }
 
@@ -300,7 +309,7 @@ void webEventsTick() {
             s_lastOtaGeneration = otaSt.generation;
             portEXIT_CRITICAL(&s_esCacheMux);
         } else {
-            sseMarkDirty(kSseOta);
+            retryBits |= kSseOta;
         }
     }
 
@@ -312,7 +321,7 @@ void webEventsTick() {
             s_lastBatteryPct = batteryPct;
             portEXIT_CRITICAL(&s_esCacheMux);
         } else {
-            sseMarkDirty(kSseDevice);
+            retryBits |= kSseDevice;
         }
     }
 }

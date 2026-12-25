@@ -1,11 +1,13 @@
 #include "config.hpp"
 
+#include "mqtt_apply_pure.hpp"
 #include "mqtt_pack.hpp"
 #include "pairing.hpp"
 
 #include "async/sse_dirty.hpp"
 #include "config/nvs_keys.hpp"
 #include "config/nvs_utils.hpp"
+#include "heart/counter.hpp"
 #include "identity/device_identity.hpp"
 
 #include "util/log_tag.hpp"
@@ -160,13 +162,6 @@ bool mqttCfgPendingSnapshotTimed(MqttConfig *out, uint32_t timeoutMs) {
     return true;
 }
 
-bool mqttCfgEquals(const MqttConfig *a, const MqttConfig *b) {
-    if (a == nullptr || b == nullptr) {
-        return false;
-    }
-    return memcmp(a, b, sizeof(MqttConfig)) == 0;
-}
-
 bool mqttCfgIsBrokerConfigured() { return s_brokerConfigured.load(std::memory_order_acquire); }
 
 bool mqttCfgIsPaired() { return s_paired.load(std::memory_order_acquire); }
@@ -193,6 +188,7 @@ bool mqttCfgStorePendingTimed(const MqttConfig *pending, uint32_t timeoutMs) {
         return false;
     }
     s_mqttPendingCfg = *pending;
+    s_mqttApplyPending.store(true, std::memory_order_release);
     xSemaphoreGive(s_mqttCfgMutex);
     return true;
 }
@@ -200,6 +196,7 @@ bool mqttCfgStorePendingTimed(const MqttConfig *pending, uint32_t timeoutMs) {
 void mqttCfgApplyPendingToActive() {
     mqttCfgLock();
     mqttCfg = s_mqttPendingCfg;
+    heartSelectPair(mqttCfg.pairingDeviceId, mqttCfg.partnerDeviceId);
     mqttCfgRefreshFlagsLocked();
     mqttCfgUnlock();
     mqttCfgMarkDirty();
@@ -207,9 +204,19 @@ void mqttCfgApplyPendingToActive() {
 
 bool mqttCfgHasUnappliedPending() {
     mqttCfgLock();
-    const bool differs = memcmp(&mqttCfg, &s_mqttPendingCfg, sizeof(MqttConfig)) != 0;
+    const bool differs = !mqttCfgEquals(&mqttCfg, &s_mqttPendingCfg);
     mqttCfgUnlock();
     return differs;
+}
+
+bool mqttCfgFinishApplyIfCurrent() {
+    mqttCfgLock();
+    const bool current = mqttSettingsApplyShouldClearPending(!mqttCfgEquals(&mqttCfg, &s_mqttPendingCfg));
+    if (current) {
+        mqttCfgSetApplyPending(false);
+    }
+    mqttCfgUnlock();
+    return current;
 }
 
 static bool mqttCfgTryReadBlob(Preferences &prefs, MqttConfig &out) {
@@ -256,7 +263,7 @@ bool mqttCfgMatchesNvs() {
         mqttCfgApplyUnconfiguredDefaults(stored);
     }
     mqttCfgSanitizeAfterNvsLoad(stored);
-    return memcmp(&active, &stored, sizeof(MqttConfig)) == 0;
+    return mqttCfgEquals(&active, &stored);
 }
 
 void loadMQTTConfig() {

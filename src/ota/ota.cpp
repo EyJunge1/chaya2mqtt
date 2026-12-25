@@ -48,8 +48,7 @@ OtaStatus s_status{};
 OtaReleaseInfo s_pendingRelease{};
 bool s_havePendingRelease = false;
 
-uint32_t s_cachedNvUpdateDay = UINT32_MAX;
-bool s_nvUpdateDayCacheValid = false;
+std::atomic<uint32_t> s_cachedNvUpdateDay{UINT32_MAX};
 std::atomic<bool> s_channelLoaded{false};
 std::atomic<OtaChannel> s_channel{OtaChannel::Stable};
 // HTTP-queued channel; 0xFF = none. Persisted in the OTA task (BUG-WEB-04).
@@ -156,20 +155,12 @@ bool otaMarkFirmwareValidIfPendingVerify() {
     return true;
 }
 
-void nvLoadLastUpdateCalendarDay(uint32_t *outDayUtc) {
-    if (outDayUtc == nullptr) {
-        return;
-    }
-    *outDayUtc = app_nvs::readUInt(kNvsNsCfg, kNvsKeyCfgUpdDay, 0);
-}
-
 void nvSaveLastUpdateCalendarDay(uint32_t dayUtc) {
     if (!app_nvs::writeUInt(kNvsNsCfg, kNvsKeyCfgUpdDay, dayUtc)) {
         ESP_LOGE(TAG, "NVS cfg: failed to persist upd_day");
         return;
     }
-    s_cachedNvUpdateDay = dayUtc;
-    s_nvUpdateDayCacheValid = true;
+    s_cachedNvUpdateDay.store(dayUtc, std::memory_order_relaxed);
 }
 
 bool isBusyPhase(OtaPhase p) {
@@ -197,11 +188,11 @@ bool otaDestructiveOwnerActive() {
     return g_systemShutdownInProgress.load(std::memory_order_acquire) || g_factoryResetQueued.load(std::memory_order_acquire);
 }
 
-void runGithubCheck(bool manual) {
+bool runGithubCheck(bool manual) {
     if (otaDestructiveOwnerActive()) {
         clearOtaQueuedWorkForShutdown();
         ESP_LOGW(TAG, "OTA check skipped — shutdown");
-        return;
+        return false;
     }
     applyPendingHttpChannelIfAny();
     loadChannelIfNeeded();
@@ -214,15 +205,13 @@ void runGithubCheck(bool manual) {
     portENTER_CRITICAL(&s_otaMux);
     if (isBusyPhase(s_status.phase) && s_status.phase != OtaPhase::Checking) {
         portEXIT_CRITICAL(&s_otaMux);
-        g_otaCheckInProgress.store(false, std::memory_order_release);
         ESP_LOGW(TAG, "OTA check skipped — busy");
-        return;
+        return false;
     }
     if (!otaGithubCheckMayClearPendingRelease(g_otaInstallRequested.load(std::memory_order_acquire))) {
         portEXIT_CRITICAL(&s_otaMux);
-        g_otaCheckInProgress.store(false, std::memory_order_release);
         ESP_LOGW(TAG, "OTA check skipped — install queued, keeping pending release");
-        return;
+        return false;
     }
     // Keep any copied pending release until this check has a replacement (RC-LIFE-03).
     s_status.error[0] = '\0';
@@ -231,27 +220,23 @@ void runGithubCheck(bool manual) {
     s_status.channel = channel;
     ensureLocalVersionLocked();
     setPhaseLocked(OtaPhase::Checking);
-    g_otaCheckInProgress.store(true, std::memory_order_release);
     portEXIT_CRITICAL(&s_otaMux);
 
     if (otaDestructiveOwnerActive()) {
         clearOtaQueuedWorkForShutdown();
         ESP_LOGW(TAG, "OTA check skipped — shutdown");
-        return;
+        return false;
     }
 
     OtaReleaseInfo info{};
     const GithubCheckResult gr = otaGithubEvaluateChannel(channel, &info);
-    g_otaCheckInProgress.store(false, std::memory_order_release);
 
     portENTER_CRITICAL(&s_otaMux);
     if (!otaGithubCheckMayClearPendingRelease(g_otaInstallRequested.load(std::memory_order_acquire))) {
-        if (s_havePendingRelease && (s_status.phase == OtaPhase::Checking || s_status.phase == OtaPhase::Idle)) {
-            setPhaseLocked(OtaPhase::Available);
-        }
+        setPhaseLocked(s_havePendingRelease ? OtaPhase::Available : OtaPhase::Idle);
         portEXIT_CRITICAL(&s_otaMux);
         ESP_LOGW(TAG, "OTA check result discarded — install queued, keeping pending release");
-        return;
+        return false;
     }
     s_status.channel = channel;
     ensureLocalVersionLocked();
@@ -279,6 +264,7 @@ void runGithubCheck(bool manual) {
     } else if (gr == GithubCheckResult::ParsedUpgradeAvail) {
         ESP_LOGI(TAG, "Update available %s", info.version);
     }
+    return gr != GithubCheckResult::ApiError;
 }
 
 void runInstall() {
@@ -290,12 +276,7 @@ void runInstall() {
     }
     OtaReleaseInfo release{};
     portENTER_CRITICAL(&s_otaMux);
-    if (!s_havePendingRelease || (s_status.phase != OtaPhase::Available && s_status.phase != OtaPhase::Error)) {
-        portEXIT_CRITICAL(&s_otaMux);
-        g_otaFlashInProgress.store(false, std::memory_order_release);
-        ESP_LOGW(TAG, "OTA install ignored — no pending release");
-        return;
-    }
+    // The queue reserved this release before any concurrent channel switch invalidated retries.
     release = s_pendingRelease;
     portEXIT_CRITICAL(&s_otaMux);
 
@@ -306,16 +287,16 @@ void runInstall() {
         return;
     }
 
-    batteryPoll();
-    if (batteryPercent() < kBatteryOtaMinPct) {
+    const int freshPct = batteryPoll();
+    if (freshPct < kBatteryOtaMinPct) {
         g_otaFlashInProgress.store(false, std::memory_order_release);
         portENTER_CRITICAL(&s_otaMux);
-        setErrorLocked("battery_low");
+        setErrorLocked(freshPct < 0 ? "battery_unavailable" : "battery_low");
         if (s_havePendingRelease) {
             strlcpy(s_status.availableVersion, s_pendingRelease.version, sizeof(s_status.availableVersion));
         }
         portEXIT_CRITICAL(&s_otaMux);
-        ESP_LOGW(TAG, "OTA install blocked — battery below %d%%", kBatteryOtaMinPct);
+        ESP_LOGW(TAG, "OTA install blocked — battery pct=%d, minimum=%d", freshPct, kBatteryOtaMinPct);
         return;
     }
 
@@ -385,11 +366,12 @@ void maybeDailyCheck() {
     }
 
     const uint32_t todayUtcDay = calendarDaySinceEpochUtc(utcNow > 0 ? utcNow : 0);
-    if (!s_nvUpdateDayCacheValid) {
-        nvLoadLastUpdateCalendarDay(&s_cachedNvUpdateDay);
-        s_nvUpdateDayCacheValid = true;
+    uint32_t cachedDay = s_cachedNvUpdateDay.load(std::memory_order_relaxed);
+    if (cachedDay == UINT32_MAX) {
+        cachedDay = app_nvs::readUInt(kNvsNsCfg, kNvsKeyCfgUpdDay, 0);
+        s_cachedNvUpdateDay.store(cachedDay, std::memory_order_relaxed);
     }
-    if (s_cachedNvUpdateDay == todayUtcDay) {
+    if (cachedDay == todayUtcDay) {
         return;
     }
 
@@ -402,13 +384,10 @@ void maybeDailyCheck() {
 
     // Daily check only — never auto-install. Arm the guard before HTTP.
     g_otaCheckInProgress.store(true, std::memory_order_release);
-    runGithubCheck(false);
-    portENTER_CRITICAL(&s_otaMux);
-    const bool ok = s_status.phase != OtaPhase::Error;
-    portEXIT_CRITICAL(&s_otaMux);
-    if (ok) {
+    if (runGithubCheck(false) && !otaDestructiveOwnerActive()) {
         nvSaveLastUpdateCalendarDay(todayUtcDay);
     }
+    g_otaCheckInProgress.store(false, std::memory_order_release);
 }
 
 } // namespace
@@ -451,8 +430,9 @@ void otaTryMarkValidAfterHealthCheck() {
 bool otaFlashInProgress() { return g_otaFlashInProgress.load(std::memory_order_acquire); }
 
 bool otaBlocksDestructiveAction() {
-    if (otaFlashInProgress() || g_otaCheckInProgress.load(std::memory_order_acquire) ||
-        g_otaCheckRequested.load(std::memory_order_acquire) || g_otaInstallRequested.load(std::memory_order_acquire)) {
+    // Read each request before its active flag: the worker sets active before consuming the request.
+    if (g_otaCheckRequested.load(std::memory_order_acquire) || g_otaCheckInProgress.load(std::memory_order_acquire) ||
+        g_otaInstallRequested.load(std::memory_order_acquire) || otaFlashInProgress()) {
         return true;
     }
     portENTER_CRITICAL(&s_otaMux);
@@ -470,7 +450,7 @@ bool otaSetChannel(OtaChannel channel) {
     }
     portENTER_CRITICAL(&s_otaMux);
     s_channel.store(channel, std::memory_order_relaxed);
-    s_status.channel = channel;
+    otaApplyChannel(s_status, s_havePendingRelease, channel);
     bumpLocked();
     s_channelLoaded.store(true, std::memory_order_release);
     portEXIT_CRITICAL(&s_otaMux);
@@ -484,8 +464,7 @@ void otaResetRamAfterFactoryClear() {
     s_channel.store(OtaChannel::Stable, std::memory_order_relaxed);
     s_status.channel = OtaChannel::Stable;
     s_channelLoaded.store(false, std::memory_order_release);
-    s_cachedNvUpdateDay = UINT32_MAX;
-    s_nvUpdateDayCacheValid = false;
+    s_cachedNvUpdateDay.store(UINT32_MAX, std::memory_order_relaxed);
     s_havePendingRelease = false;
     portEXIT_CRITICAL(&s_otaMux);
 }
@@ -549,6 +528,11 @@ void otaQueueGithubCheck(OtaChannel channel) {
 
 void otaQueueInstall() {
     portENTER_CRITICAL(&s_otaMux);
+    if (!s_havePendingRelease || otaFlashInProgress() || otaDestructiveOwnerActive()) {
+        portEXIT_CRITICAL(&s_otaMux);
+        return;
+    }
+    // runGithubCheck cannot replace s_pendingRelease while this request is queued.
     g_otaInstallRequested.store(true, std::memory_order_release);
     portEXIT_CRITICAL(&s_otaMux);
     otaTaskWake();
@@ -577,19 +561,12 @@ void otaLoop() {
             if (!ntpOk) {
                 ESP_LOGW(TAG, "OTA check: wall-clock not plausible (NTP?) — checking GitHub anyway");
             }
-            runGithubCheck(true);
-            if (ntpOk && wlanStaConnectedOk() && !configIsApMode()) {
-                portENTER_CRITICAL(&s_otaMux);
-                const bool ok = s_status.phase != OtaPhase::Error;
-                portEXIT_CRITICAL(&s_otaMux);
-                if (ok) {
-                    const uint32_t todayUtcDay = calendarDaySinceEpochUtc(utcNow > 0 ? utcNow : 0);
-                    nvSaveLastUpdateCalendarDay(todayUtcDay);
-                }
+            if (runGithubCheck(true) && ntpOk && wlanStaConnectedOk() && !configIsApMode() && !otaDestructiveOwnerActive()) {
+                nvSaveLastUpdateCalendarDay(calendarDaySinceEpochUtc(utcNow));
             }
-        } else {
-            g_otaCheckInProgress.store(false, std::memory_order_release);
         }
+        g_otaCheckInProgress.store(false, std::memory_order_release);
+        return;
     }
 
     maybeDailyCheck();

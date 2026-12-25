@@ -42,8 +42,8 @@ void handleApiUpdateCheckPost(AsyncWebServerRequest *req, JsonVariant &json) {
         sendErr(req, 503, "shutdown");
         return;
     }
-    if (batteryCriticalLow(batteryPercent())) {
-        sendErr(req, 503, "battery_low");
+    if (const int pct = batteryPercent(); batteryCriticalLow(pct)) {
+        sendErr(req, 503, pct < 0 ? "battery_unavailable" : "battery_low");
         return;
     }
     if (otaBlocksDestructiveAction()) {
@@ -90,8 +90,8 @@ void handleApiUpdateInstallPost(AsyncWebServerRequest *req, JsonVariant &json) {
         sendErr(req, 503, "shutdown");
         return;
     }
-    if (batteryCriticalLow(batteryPercent())) {
-        sendErr(req, 503, "battery_low");
+    if (const int pct = batteryPercent(); batteryCriticalLow(pct)) {
+        sendErr(req, 503, pct < 0 ? "battery_unavailable" : "battery_low");
         return;
     }
     if (otaBlocksDestructiveAction()) {

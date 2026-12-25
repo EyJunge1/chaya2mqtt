@@ -10,9 +10,9 @@ The theme sets `data-theme="light"` or `data-theme="dark"` on `<html>`. Tailwind
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--ui-bg` | `#f5f5f5` | `#0a0a0a` | Page and input backgrounds |
+| `--ui-bg` | `#f5f5f5` | `#0a0a0a` | Page background |
 | `--ui-surface` | `#ffffff` | `#141414` | Cards, dialogs, badges |
-| `--ui-surface-hover` | `#ebebeb` | `#222222` | Device UI hover; flasher: `#f5f5f5` / `#333333` |
+| `--ui-surface-hover` | `#f5f5f5` | `#333333` | Hover surfaces |
 | `--ui-accent-ink` | `#171717` | `#171717` | Text on filled pink buttons |
 | `--ui-border-subtle` | `#e5e5e5` | `#1e1e1e` | Subtle workspace and card outlines |
 | `--ui-border` | `#d4d4d4` | `#333333` | Borders and dividers |
@@ -23,7 +23,11 @@ The theme sets `data-theme="light"` or `data-theme="dark"` on `<html>`. Tailwind
 | `--ui-warning` | `#c9a400` | `#e4d67f` | Warnings and reconnect notices |
 | `--ui-status-ok` | `#00a156` | `#76d39e` | Healthy or online status |
 | `--ui-muted` | `#525252` | `#b8b8b8` | Secondary text and inactive navigation |
-| `--ui-ring` | `#e85a9b` | `#ef7ab4` | Keyboard focus ring |
+| `--ui-ring` | `#a3a3a3` | `#666666` | Device keyboard focus (flasher uses pink) |
+| `--ui-tab-track` | `#ebebeb` | `#141414` | Device segmented controls |
+| `--ui-tab-active` | `#fafafa` | `#333333` | Selected segment |
+| `--ui-outage` | `#b91c1c` | `#f0adad` | Destructive button text |
+| `--ui-outage-bg` | `#fdefef` | `#4b1d1d` | Destructive button background |
 
 `--shadow-elevated` and `--shadow-dialog` are defined in each stylesheet’s `@theme` block and do not switch with the theme.
 
