@@ -38,7 +38,7 @@ void fillSettingsJson(JsonObject obj) {
     portENTER_CRITICAL(&g_webAdminSettingsPendingMux);
     applyPending = g_webAdminSettingsApplyPending.load(std::memory_order_relaxed);
     nvsOk = !g_webAdminSettingsNvsWriteFailed.load(std::memory_order_relaxed);
-    fromPending = applyPending;
+    fromPending = settingsHaveDraft(applyPending, !nvsOk);
     if (fromPending) {
         days = g_webAdminPendingResetDays;
         strlcpy(lang, g_webAdminPendingUiLang, sizeof(lang));
@@ -124,7 +124,12 @@ void handleApiSettingsPost(AsyncWebServerRequest *req, JsonVariant &json) {
         sendErr(req, 503, pct < 0 ? "battery_unavailable" : "battery_low");
         return;
     }
-    // RC-FE-01: overlay on pending while apply is in flight; live only when !applyPending.
+    // A restart queued before a failed apply must not discard an unreported draft.
+    if (g_webAdminRebootRequested.load(std::memory_order_acquire) ||
+        g_webAdminWifiReconnectRequested.load(std::memory_order_acquire)) {
+        sendErr(req, 503, "busy");
+        return;
+    }
     uint8_t days;
     char lang[3];
     char theme[8];
@@ -141,8 +146,10 @@ void handleApiSettingsPost(AsyncWebServerRequest *req, JsonVariant &json) {
     uint16_t txMs;
     uint16_t rxHz;
     uint16_t rxMs;
-    if (g_webAdminSettingsApplyPending.load(std::memory_order_acquire)) {
-        portENTER_CRITICAL(&g_webAdminSettingsPendingMux);
+    portENTER_CRITICAL(&g_webAdminSettingsPendingMux);
+    const bool useDraft = settingsHaveDraft(g_webAdminSettingsApplyPending.load(std::memory_order_relaxed),
+                                            g_webAdminSettingsNvsWriteFailed.load(std::memory_order_relaxed));
+    if (useDraft) {
         days = g_webAdminPendingResetDays;
         strlcpy(lang, g_webAdminPendingUiLang, sizeof(lang));
         strlcpy(theme, g_webAdminPendingUiTheme, sizeof(theme));
@@ -159,8 +166,9 @@ void handleApiSettingsPost(AsyncWebServerRequest *req, JsonVariant &json) {
         txMs = g_webAdminPendingTxMs;
         rxHz = g_webAdminPendingRxHz;
         rxMs = g_webAdminPendingRxMs;
-        portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
-    } else {
+    }
+    portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
+    if (!useDraft) {
         days = configGetResetPeriodDays();
         ledEnabled = configGetLedEnabled();
         einkDark = configGetEinkDark();

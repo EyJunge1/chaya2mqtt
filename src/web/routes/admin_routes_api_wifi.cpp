@@ -213,6 +213,10 @@ void handleApiWifiConnectPost(AsyncWebServerRequest *req, JsonVariant &json) {
         sendErr(req, 503, "shutdown");
         return;
     }
+    if (g_webAdminSettingsApplyPending.load(std::memory_order_acquire)) {
+        sendErr(req, 503, "busy");
+        return;
+    }
     WlanConfig stored{};
     const bool haveStored = wlanCopyCachedConfig(&stored);
     const bool sameSsid = haveStored && strcmp(stored.ssid, cfg.ssid) == 0;

@@ -9,7 +9,6 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
-#include <algorithm>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -72,6 +71,7 @@ void wlanHandleStaReconnectNetCmd() {
     const uint8_t reason = s_lastStaDisconnectReason.load(std::memory_order_relaxed);
 #endif
 
+    bool countFail = true;
     if (wlanSoftReconnectShouldForce(fails, kWifiSoftReconnectAttemptsBeforeForce)) {
         ESP_LOGW(TAG, "WLAN soft reconnect exhausted (fails=%u reason=%u) — force reassoc", static_cast<unsigned>(fails),
                  static_cast<unsigned>(reason));
@@ -80,7 +80,8 @@ void wlanHandleStaReconnectNetCmd() {
             s_staReconnectWorkPending.store(true, std::memory_order_release);
             return;
         }
-        if (!wlanForceCallerShouldCountFail(forceResult)) {
+        countFail = wlanForceCallerShouldCountFail(forceResult);
+        if (!countFail && forceResult != WlanForceReassocResult::SoftAttempted) {
             return;
         }
     } else {
@@ -109,10 +110,13 @@ void wlanHandleStaReconnectNetCmd() {
         wlanWifiApiUnlock();
     }
 
-    const uint32_t shift = std::min(fails, static_cast<uint32_t>(6));
-    const unsigned long backoff = std::min(kWifiReconnectBaseBackoffMs * (1UL << shift), kWifiReconnectMaxBackoffMs);
-    s_wifiReconnectFailCount.fetch_add(1, std::memory_order_relaxed);
-    s_wifiReconnectNextAllowedMs.store(nowMs + backoff, std::memory_order_relaxed);
+    if (countFail) {
+        s_wifiReconnectFailCount.fetch_add(1, std::memory_order_relaxed);
+    }
+    s_wifiReconnectNextAllowedMs.store(wlanReconnectDeadline(nowMs, fails), std::memory_order_relaxed);
+    if (!countFail && !wlanStaConnectedOk()) {
+        s_staReconnectWorkPending.store(true, std::memory_order_release);
+    }
 }
 
 void wifiStationEvent(arduino_event_id_t event, arduino_event_info_t info) {

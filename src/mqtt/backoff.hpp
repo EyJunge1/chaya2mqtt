@@ -53,3 +53,8 @@ inline auto mqttConnectPrecheckDeferMsPure(bool brokerConfigured, bool wifiConne
     }
     return 0;
 }
+
+/** A disconnect handler also sets connectPending briefly; it must never initiate a wake. */
+inline auto mqttKeepHandshakeAwake(bool pending, bool connected, bool linkUp, bool shuttingDown) -> bool {
+    return pending && !connected && linkUp && !shuttingDown;
+}

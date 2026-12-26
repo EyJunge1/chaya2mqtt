@@ -35,7 +35,33 @@ async function loadManifest(manifestPath: string): Promise<FlashManifest> {
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
-  return (await response.json()) as FlashManifest;
+  const manifest = (await response.json()) as FlashManifest;
+  if (
+    typeof manifest?.name !== "string" ||
+    typeof manifest.version !== "string" ||
+    !Array.isArray(manifest.builds) ||
+    !manifest.builds.length ||
+    !manifest.builds.every(
+      (build) =>
+        build?.chipFamily === "ESP32-S3" &&
+        (build.serialType === undefined ||
+          build.serialType === "cdc" ||
+          build.serialType === "uart") &&
+        Array.isArray(build.parts) &&
+        build.parts.length > 0 &&
+        build.parts.every(
+          (part) =>
+            typeof part?.path === "string" &&
+            part.path.trim() !== "" &&
+            Number.isSafeInteger(part.offset) &&
+            part.offset >= 0 &&
+            (part.sha512 === undefined || typeof part.sha512 === "string"),
+        ),
+    )
+  ) {
+    throw new Error("Invalid firmware manifest");
+  }
+  return manifest;
 }
 
 async function fetchPart(url: string): Promise<Uint8Array> {
@@ -80,7 +106,13 @@ export async function flashFirmware(options: {
   const { port, manifestPath, eraseFirst, onProgress } = options;
   const emit = (progress: FlashProgress) => onProgress(progress);
 
-  const manifest = await loadManifest(manifestPath);
+  let manifest: FlashManifest;
+  try {
+    manifest = await loadManifest(manifestPath);
+  } catch {
+    emit({ phase: "error", message: "download_failed", percentage: null });
+    return;
+  }
   const transport = new Transport(port);
   const esploader = new ESPLoader({
     transport,
@@ -262,20 +294,18 @@ export async function flashFirmware(options: {
     chipFamily,
   });
 
-  await emitAfterFlashCleanup(
-    async () => {
+  try {
+    try {
       await hardReset(transport, esploader);
+    } finally {
       await transport.disconnect();
-    },
-    () => {
-      emit({
-        phase: "finished",
-        message: "finished",
-        percentage: 100,
-        chipFamily,
-      });
-    },
-  );
+    }
+  } catch {
+    await closeSerialPort(port);
+    emit({ phase: "error", message: "cleanup_failed", percentage: null, chipFamily });
+    return;
+  }
+  emit({ phase: "finished", message: "finished", percentage: 100, chipFamily });
 }
 
 export async function closeSerialPort(port: SerialPort | null | undefined): Promise<void> {

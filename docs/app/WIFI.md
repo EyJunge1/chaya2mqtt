@@ -30,8 +30,12 @@ escalation (skipped in SoftAP, without creds, or while OTA blocks radio).
 | After continuous down | Action |
 | --- | --- |
 | ≥ 45 s | Forced reassoc (disconnect+begin), ≥ 30 s between tries |
-| ≥ 10 min down **and** uptime ≥ 15 min | Controlled restart, max **3 / day** (`wifi/rec_day`, `wifi/rec_rst`) |
-| Cap hit | Keep ForcedReassoc only |
+| ≥ 10 min down **and** uptime ≥ 15 min | Controlled restart, max **3 / UTC day** (`wifi/rec_budget`) |
+| Cap hit, invalid clock or budget read/write failure | Keep ForcedReassoc only |
+
+The network task caches the budget for up to five minutes or until the UTC day changes.
+Before restarting it rechecks and persists the reservation under the NVS lock.
+Older firmware cannot see reservations made in `rec_budget` after a downgrade.
 
 ```mermaid
 flowchart TD

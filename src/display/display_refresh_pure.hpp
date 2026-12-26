@@ -1,7 +1,33 @@
 #pragma once
 
+#include "async/event_types.hpp"
+
+#include <atomic>
 #include <climits>
 #include <cstdint>
+
+// Only explicit view requests supersede a splash, not an ordinary counter update.
+struct DisplayViewIntent {
+    std::atomic<DisplayMsg::Cmd> latest{DisplayMsg::Cmd::DrawSplash};
+
+    [[nodiscard]] auto splashCurrent() const -> bool { return latest.load() == DisplayMsg::Cmd::DrawSplash; }
+};
+
+// Owned by the display task. Preparation can fail before the waveform timer starts.
+struct DisplayHeartRetry {
+    unsigned long failedAt = 0;
+    unsigned long delayMs = 0;
+
+    void failed(unsigned long now) {
+        failedAt = now;
+        delayMs = delayMs == 0 ? 1000UL : (delayMs >= 30000UL ? 60000UL : delayMs * 2UL);
+    }
+
+    [[nodiscard]] auto remaining(unsigned long now) const -> unsigned long {
+        const unsigned long elapsed = now - failedAt;
+        return elapsed >= delayMs ? 0UL : delayMs - elapsed;
+    }
+};
 
 /** Min interval between heart redraw enqueues (leading edge). */
 constexpr unsigned long kHeartRedrawMinIntervalMs = 20000UL;
@@ -51,19 +77,14 @@ inline auto displayHeartSkipClearsPendingAfterReread(DisplayHeartRedrawDecision 
     return displayHeartSkipClearsPending(first) && displayHeartSkipClearsPending(second);
 }
 
-inline auto displayHeartRedrawWaitMs(unsigned long nowMs, unsigned long lastEnqueueMs, unsigned long minIntervalMs, bool pending)
-    -> unsigned long {
+inline auto displayHeartRedrawWaitMs(unsigned long nowMs, unsigned long lastEnqueueMs, unsigned long minIntervalMs, bool pending,
+                                     unsigned long retryMs = 0UL) -> unsigned long {
     if (!pending) {
         return ULONG_MAX;
     }
-    if (lastEnqueueMs == 0UL) {
-        return 0UL;
-    }
     const unsigned long elapsed = nowMs - lastEnqueueMs;
-    if (elapsed >= minIntervalMs) {
-        return 0UL;
-    }
-    return minIntervalMs - elapsed;
+    const unsigned long intervalMs = lastEnqueueMs == 0UL || elapsed >= minIntervalMs ? 0UL : minIntervalMs - elapsed;
+    return intervalMs > retryMs ? intervalMs : retryMs;
 }
 
 /** True when a follow-up redraw is needed after a completed heart paint. */

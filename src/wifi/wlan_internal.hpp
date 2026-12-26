@@ -23,7 +23,6 @@ extern std::atomic<bool> s_staReconnectWorkPending;
 extern std::atomic<bool> s_staGotIpWorkPending;
 extern std::atomic<bool> s_mdnsRestartNeeded;
 extern std::atomic<bool> s_epdRefreshActive;
-extern std::atomic<bool> s_epdDeferredPsWake;
 
 extern std::atomic<bool> s_wifiSetupComplete;
 extern std::atomic<bool> s_bootStaConnectPending;

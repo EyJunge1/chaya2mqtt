@@ -37,7 +37,7 @@ extra boards reuse the same two IDs — [IDENTITY.md](IDENTITY.md).
 3. Topics: [HEARTS.md](HEARTS.md). Unpair clears partner only.
 4. Office board: same pairing + partner; unique device ID stays on the board.
 
-No partner → broker may connect; no heart send; waiting title on panel.
+No partner → broker may connect; the panel shows the heart and counters, but sending is disabled.
 
 ## Factory reset
 

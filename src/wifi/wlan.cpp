@@ -40,7 +40,6 @@ std::atomic<bool> s_staReconnectWorkPending{false};
 std::atomic<bool> s_staGotIpWorkPending{false};
 std::atomic<bool> s_mdnsRestartNeeded{false};
 std::atomic<bool> s_epdRefreshActive{false};
-std::atomic<bool> s_epdDeferredPsWake{false};
 
 std::atomic<bool> s_wifiSetupComplete{false};
 std::atomic<bool> s_bootStaConnectPending{false};
@@ -303,9 +302,6 @@ void wlanLoop() {
     if (!epdRefreshActive) {
         wlanRestoreTxPowerAfterEpd();
         wlanApplyPendingBootStaFinishRadio();
-        if (s_epdDeferredPsWake.exchange(false, std::memory_order_acq_rel)) {
-            wlanSetStaPowerSaveMqttActive(false);
-        }
         wlanHandleStaGotIpNetCmd();
         wlanHandleStaReconnectNetCmd();
         wlanBootConnectServiceLoop();
@@ -371,33 +367,16 @@ bool wlanStaStableForMqtt() {
 
 bool wlanNtpSynced() { return ntpTimeLooksSynced(time(nullptr)); }
 
-void wlanSetStaPowerSaveMqttActive(bool mqttSessionActive) {
-    if (g_apMode.load(std::memory_order_relaxed)) {
-        return;
+bool wlanSetMqttHandshakeAwake(bool awake) {
+    if (!wlanWifiApiLockTimed(200U)) {
+        return false;
     }
-    // During EPD refresh keep TX low; defer "radio fully awake" until the panel finishes.
-    wlanWifiApiLock();
-    if (!mqttSessionActive && wlanEpdRefreshActive()) {
-        s_epdDeferredPsWake.store(true, std::memory_order_release);
+    // Never queue a wake: after EPD the network task must recheck the attempt.
+    if (configIsApMode() || (awake && (wlanEpdRefreshActive() || !wlanStaConnectedOk()))) {
         wlanWifiApiUnlock();
-        return;
+        return false;
     }
-    if (!mqttSessionActive) {
-        s_epdDeferredPsWake.store(false, std::memory_order_release);
-    }
-    if (mqttSessionActive) {
-        if (WiFi.status() != WL_CONNECTED || WiFi.localIP()[0] == 0) {
-            wlanWifiApiUnlock();
-            return;
-        }
-        s_epdDeferredPsWake.store(false, std::memory_order_release);
-        // Connected MQTT session: modem sleep is fine.
-        WiFi.setSleep(true);
-        esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    } else {
-        // During reconnect / TLS handshake, keep radio fully awake.
-        WiFi.setSleep(false);
-        esp_wifi_set_ps(WIFI_PS_NONE);
-    }
+    const esp_err_t err = esp_wifi_set_ps(awake ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
     wlanWifiApiUnlock();
+    return err == ESP_OK;
 }

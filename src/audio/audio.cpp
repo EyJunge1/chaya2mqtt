@@ -3,6 +3,7 @@
 #include "audio_config.hpp"
 #include "audio_drain_pure.hpp"
 #include "audio_pure.hpp"
+#include "es8311_pure.hpp"
 
 #include "async/task_config.hpp"
 #include "async/task_handles.hpp"
@@ -50,12 +51,6 @@ void paAudioPowerOff() {
 void paAudioPowerOnAmpOff() {
     digitalWrite(pins::kPaCtrl, LOW);
     digitalWrite(pins::kPaEn, LOW);
-}
-
-/** Same levels as Waveshare 07_Audio_out setup(). */
-void paAudioPowerAndAmpOn() {
-    digitalWrite(pins::kPaEn, LOW);
-    digitalWrite(pins::kPaCtrl, HIGH);
 }
 
 bool es8311Write(uint8_t reg, uint8_t val) {
@@ -116,49 +111,6 @@ bool es8311ProbeAndMuteMic() {
     es8311ShutDownCapturePath();
     paAudioPowerOff();
     i2sBusHoldOff();
-    return true;
-}
-
-/** Espressif/Waveshare volume: ((vol * 256) / 100) - 1 for vol 1..100. */
-uint8_t dacVolumeRegister(uint8_t volume0to100) {
-    if (volume0to100 == 0U) {
-        return 0;
-    }
-    return static_cast<uint8_t>((static_cast<uint16_t>(volume0to100) * 256U) / 100U - 1U);
-}
-
-/**
- * Register sequence aligned with Waveshare ESP32-S3-ePaper-1.54G 07_Audio_out
- * (es8311_init + clock coeffs for MCLK = 256×fs).
- */
-bool es8311PreparePlayback(uint8_t volume0to100) {
-    if (!es8311Write(0x00, 0x1F)) {
-        return false;
-    }
-    delay(20);
-    (void)es8311Write(0x00, 0x00);
-    (void)es8311Write(0x00, 0x80); // CSM on before clock/fmt (Waveshare es8311_init)
-    // Clock: MCLK from pin, all clocks on; 24 kHz @ MCLK 6.144 MHz (256×fs).
-    (void)es8311Write(0x01, 0x3F);
-    (void)es8311Write(0x02, 0x00); // pre_div=1, pre_multi=1x
-    (void)es8311Write(0x03, 0x10); // adc_osr
-    (void)es8311Write(0x04, 0x10); // dac_osr
-    (void)es8311Write(0x05, 0x00); // adc/dac div = 1
-    (void)es8311Write(0x06, 0x03); // bclk_div = 4
-    (void)es8311Write(0x07, 0x00);
-    (void)es8311Write(0x08, 0xFF); // lrck divider
-    // SDP 16-bit I2S slave (resolution bits = 3 << 2).
-    (void)es8311Write(0x09, 0x0C);
-    (void)es8311Write(0x0A, 0x0C);
-    (void)es8311Write(0x0D, 0x01); // analog power up
-    (void)es8311Write(0x0E, 0x02); // analog PGA / path (must not clear for DAC)
-    es8311MuteMicOnly();
-    (void)es8311Write(0x12, 0x00); // DAC power up
-    (void)es8311Write(0x13, 0x10); // HP drive
-    (void)es8311Write(0x1C, 0x6A);
-    (void)es8311Write(0x37, 0x08);
-    (void)es8311Write(0x32, dacVolumeRegister(volume0to100));
-    (void)es8311Write(0x31, 0x00); // unmute
     return true;
 }
 
@@ -297,8 +249,7 @@ void playKind(AudioMsg::Kind kind) {
     }
     ESP_LOGI(TAG, "play %s", kind == AudioMsg::Kind::Tx ? "Tx" : "Rx");
     const uint8_t vol = kind == AudioMsg::Kind::Tx ? configGetAudioTxVolume() : configGetAudioRxVolume();
-    // Waveshare: PA_EN LOW + PA_CTRL HIGH before codec/I2S use.
-    paAudioPowerAndAmpOn();
+    paAudioPowerOnAmpOff();
     delay(40);
     i2s_chan_handle_t tx = nullptr;
     if (!i2sStart(&tx)) {
@@ -307,13 +258,14 @@ void playKind(AudioMsg::Kind kind) {
         i2sBusHoldOff();
         return;
     }
-    if (!es8311PreparePlayback(vol)) {
+    if (!es8311PreparePlayback(vol, es8311Write, [](unsigned long ms) { delay(ms); })) {
         ESP_LOGW(TAG, "ES8311 playback setup failed");
         i2sStop(tx);
         paAudioPowerOff();
         i2sBusHoldOff();
         return;
     }
+    digitalWrite(pins::kPaCtrl, HIGH);
     delay(30);
     const float amp = static_cast<float>(vol) / 100.0f;
     playConfiguredKind(tx, kind, amp);

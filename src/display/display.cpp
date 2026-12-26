@@ -1,4 +1,5 @@
 #include "display.hpp"
+#include "display_refresh_pure.hpp"
 #include "display_task_internal.hpp"
 #include "internal.hpp"
 
@@ -14,7 +15,16 @@ DEFINE_LOG_TAG("DISP");
 
 namespace {
 std::atomic<bool> s_contentAllowed{false};
+DisplayViewIntent s_viewIntent;
 } // namespace
+
+bool displaySplashCurrent() { return s_viewIntent.splashCurrent(); }
+
+void displayApplyNetworkView(bool apMode, bool brokerConfigured) {
+    const bool heart = displayShowsHeart(apMode, brokerConfigured);
+    displaySetContentAllowed(heart);
+    (void)displayRequest(heart ? DisplayMsg::Cmd::DrawHeart : DisplayMsg::Cmd::DrawSplash, DisplayRequestMode::BootIfChanged);
+}
 
 void displaySetContentAllowed(bool allowed) {
     const bool wasAllowed = s_contentAllowed.exchange(allowed, std::memory_order_acq_rel);
@@ -47,14 +57,16 @@ bool displayRequest(DisplayMsg::Cmd cmd, DisplayRequestMode mode, uint32_t waitM
             if (!displayContentAllowed()) {
                 return true;
             }
+            s_viewIntent.latest.store(cmd);
             displayTaskDrainDrawIdleSem();
             return displayPostHeartBootIfChanged(pdMS_TO_TICKS(waitMs));
         }
         if (cmd == DisplayMsg::Cmd::DrawSplash) {
+            s_viewIntent.latest.store(cmd);
             displayTaskDrainDrawIdleSem();
             ESP_LOGI(TAG, "splash queued");
+            displayTaskSetSplashDrawPending(false);
             if (displayPostMsg(DisplayMsg::Cmd::DrawSplash, kDrawOnlyIfViewChanged, pdMS_TO_TICKS(waitMs))) {
-                displayTaskSetSplashDrawPending(false);
                 return true;
             }
             displayTaskSetSplashDrawPending(true);

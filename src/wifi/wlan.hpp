@@ -51,8 +51,8 @@ auto wlanStaStableForMqtt() -> bool;
 
 auto wlanNtpSynced() -> bool;
 
-/** Modem PS: true when MQTT session up; false helps reconnect after drop. */
-void wlanSetStaPowerSaveMqttActive(bool mqttSessionActive);
+/** Network task only. A refused wake must be retried after the EPD window. */
+auto wlanSetMqttHandshakeAwake(bool awake) -> bool;
 
 /** Invalidate the scan snapshot immediately and kick a sweep unless one is running. */
 void wlanRequestWifiScanRefresh();
@@ -106,10 +106,10 @@ auto wlanForceStaReassoc(const char *reasonTag) -> WlanForceReassocResult;
 /**
  * Controlled restart after prolonged outage (flush counters, stop net services).
  * @return true if shutdown was claimed (then the device restarts and does not return).
- * @param afterClaim optional hook run only after a successful claim, before reboot
+ * @param afterClaim optional hook after claim; false cancels the restart
  *        (BUG-NET-05: persist rec_rst here, not before the call).
  */
-auto wlanControlledRestart(const char *reasonTag, void (*afterClaim)() = nullptr) -> bool;
+auto wlanControlledRestart(const char *reasonTag, bool (*afterClaim)() = nullptr) -> bool;
 
 /**
  * Snapshot of SoftAP setup connection data (SSID and IP).

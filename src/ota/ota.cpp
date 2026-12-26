@@ -102,15 +102,13 @@ void ensureLocalVersionLocked() {
     }
 }
 
-void applyPendingHttpChannelIfAny() {
+bool applyPendingHttpChannelIfAny() {
     const uint8_t raw = s_pendingHttpChannel.exchange(kOtaNoPendingHttpChannel, std::memory_order_acq_rel);
     if (raw == kOtaNoPendingHttpChannel) {
-        return;
+        return true;
     }
     const OtaChannel channel = (raw == std::to_underlying(OtaChannel::Beta)) ? OtaChannel::Beta : OtaChannel::Stable;
-    if (!otaSetChannel(channel)) {
-        ESP_LOGE(TAG, "pending HTTP channel persist failed — NVS channel remains source of truth");
-    }
+    return otaSetChannel(channel);
 }
 
 void loadChannelIfNeeded() {
@@ -194,7 +192,13 @@ bool runGithubCheck(bool manual) {
         ESP_LOGW(TAG, "OTA check skipped — shutdown");
         return false;
     }
-    applyPendingHttpChannelIfAny();
+    if (manual && !applyPendingHttpChannelIfAny()) {
+        portENTER_CRITICAL(&s_otaMux);
+        otaChannelSaveFailed(s_status, s_havePendingRelease);
+        bumpLocked();
+        portEXIT_CRITICAL(&s_otaMux);
+        return false;
+    }
     loadChannelIfNeeded();
     const OtaChannel channel = s_channel.load(std::memory_order_acquire);
 #if defined(CORE_DEBUG_LEVEL) && CORE_DEBUG_LEVEL >= 3

@@ -84,13 +84,7 @@ static void handleNetCommand(NetCmd cmd) {
             mqttPostponeConnect(3000UL);
             mqttFinishSettingsApply();
             chayaTaskWatchdogReset();
-            // Waiting title ↔ operational heart (view change; bypass Content coalesce).
-            displaySetContentAllowed(!configIsApMode() && mqttCfgIsHeartReady());
-            if (mqttCfgIsHeartReady()) {
-                (void)displayRequest(DisplayMsg::Cmd::DrawHeart, DisplayRequestMode::BootIfChanged);
-            } else {
-                (void)displayRequest(DisplayMsg::Cmd::DrawSplash, DisplayRequestMode::BootIfChanged);
-            }
+            displayApplyNetworkView(configIsApMode(), mqttCfgIsBrokerConfigured());
             ESP_LOGI(TAG, "MQTT settings apply: done (matches NVS, postpone=3000)");
             break;
         }
@@ -109,13 +103,7 @@ static void handleNetCommand(NetCmd cmd) {
         mqttPostponeConnect(3000UL);
         mqttFinishSettingsApply();
         chayaTaskWatchdogReset();
-        // Waiting title ↔ operational heart (view change; bypass Content coalesce).
-        displaySetContentAllowed(!configIsApMode() && mqttCfgIsHeartReady());
-        if (mqttCfgIsHeartReady()) {
-            (void)displayRequest(DisplayMsg::Cmd::DrawHeart, DisplayRequestMode::BootIfChanged);
-        } else {
-            (void)displayRequest(DisplayMsg::Cmd::DrawSplash, DisplayRequestMode::BootIfChanged);
-        }
+        displayApplyNetworkView(configIsApMode(), mqttCfgIsBrokerConfigured());
         ESP_LOGI(TAG, "MQTT settings apply: done (saved, postpone=3000)");
         break;
     }

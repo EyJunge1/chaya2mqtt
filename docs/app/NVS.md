@@ -9,7 +9,7 @@ Flash key-value store. Namespaces and key names:
 
 | NS | Contents |
 | --- | --- |
-| `wifi` | STA + SoftAP (`cfg_v2`), `ap_pin`, recovery `rec_day` / `rec_rst` |
+| `wifi` | STA + SoftAP (`cfg_v2`), `ap_pin`, recovery `rec_budget` (UTC day and count; falls back to legacy `rec_day` / `rec_rst` when absent) |
 | `mqtt` | Broker + partner + pairing (`cfg_v2`; legacy `cfg_v1` still loads) |
 | `cfg` | Device ID, UI, LED, E-Ink, audio, display view, OTA day/channel |
 | `chaya` | Absolute RX/TX counters + `baseBlob` baselines |

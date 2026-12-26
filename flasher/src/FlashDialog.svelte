@@ -60,6 +60,8 @@
         return "Could not enter download mode. Hold BOOT, click Install again, then release BOOT.";
       case "unsupported_chip":
         return `Unsupported chip: ${current.chipFamily ?? "?"}`;
+      case "cleanup_failed":
+        return "Firmware written, but USB reset or disconnect failed. Reconnect USB before continuing.";
       case "download_failed":
         return "Firmware download failed. Check your network and try again.";
       case "hash_mismatch":
@@ -130,6 +132,11 @@
           }
         },
       });
+    } catch (err) {
+      console.error(err);
+      await releasePort();
+      step = "error";
+      progress = { phase: "error", message: "write_failed", percentage: null };
     } finally {
       // BUG-FE-05: release the port only after flashFirmware settled (disconnect done).
       busy = false;

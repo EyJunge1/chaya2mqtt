@@ -31,6 +31,24 @@ void test_ota_channel_switch_invalidates_retry() {
     TEST_ASSERT_EQUAL_STRING("", status.error);
 }
 
+void test_ota_failed_channel_save_invalidates_old_offer() {
+    OtaStatus status{};
+    status.channel = OtaChannel::Beta;
+    status.phase = OtaPhase::Available;
+    status.availableVersion[0] = '2';
+    status.bytesTotal = 40;
+    status.bytesDone = 20;
+    bool pending = true;
+    otaChannelSaveFailed(status, pending);
+    TEST_ASSERT_FALSE(pending);
+    TEST_ASSERT_EQUAL_STRING("", status.availableVersion);
+    TEST_ASSERT_TRUE(status.channel == OtaChannel::Beta);
+    TEST_ASSERT_TRUE(status.phase == OtaPhase::Error);
+    TEST_ASSERT_EQUAL_STRING("channel_save_failed", status.error);
+    TEST_ASSERT_EQUAL_UINT32(0, status.bytesTotal);
+    TEST_ASSERT_EQUAL_UINT32(0, status.bytesDone);
+}
+
 void test_ota_health_window() {
     TEST_ASSERT_FALSE(otaHealthWindowElapsed(false, true, true, 1000UL, 40000UL));
     TEST_ASSERT_FALSE(otaHealthWindowElapsed(true, false, true, 1000UL, 40000UL));
@@ -272,6 +290,7 @@ void test_ota_download_url_allowlist() {
 
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_ota_failed_channel_save_invalidates_old_offer);
     RUN_TEST(test_ota_version_compare);
     RUN_TEST(test_ota_channel_switch_invalidates_retry);
     RUN_TEST(test_ota_release_selection_requires_exact_strings_and_flags);

@@ -45,7 +45,9 @@ enum class DisplayRequestMode : uint8_t {
  */
 auto displayRequest(DisplayMsg::Cmd cmd, DisplayRequestMode mode, uint32_t waitMs = 100U) -> bool;
 
-/** Policy gate for heart content paints (QUAL-05). SoftAP / unpaired → false.
+void displayApplyNetworkView(bool apMode, bool brokerConfigured);
+
+/** Policy gate for heart content paints (QUAL-05). SoftAP / no broker → false.
  *  false→true resets the desired glyph to Filled so a stale Crack cannot paint first. */
 void displaySetContentAllowed(bool allowed);
 auto displayContentAllowed() -> bool;

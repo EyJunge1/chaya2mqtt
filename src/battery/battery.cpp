@@ -67,7 +67,8 @@ void waitPwrSettledHigh(gpio_num_t pwrGpio, bool rtcPad) {
         if (softOffReleaseSettled(settle, pwrLevelForExt1(pwrGpio, rtcPad), nowMs, kSoftOffReleaseSettleMs)) {
             return;
         }
-        delay(10);
+        // USB can keep the MCU powered indefinitely after latch cut. Sample faster only during release.
+        delay(settle.trackingHigh ? 10 : 100);
     }
 }
 

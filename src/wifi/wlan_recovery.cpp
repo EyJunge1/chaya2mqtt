@@ -11,11 +11,10 @@
 #include "ota/ota.hpp"
 
 #include <Arduino.h>
-#include <Preferences.h>
 #include <WiFi.h>
 #include <esp_log.h>
 #include <esp_timer.h>
-#include <inttypes.h>
+#include <nvs.h>
 #include <time.h>
 
 #include "util/log_tag.hpp"
@@ -27,36 +26,65 @@ namespace {
 constexpr const char kNvsKeyWifiRecDay[] = "rec_day";
 constexpr const char kNvsKeyWifiRecRest[] = "rec_rst";
 
-uint8_t recoveryRestartsUsedToday() {
-    time_t nowSec = time(nullptr);
-    const uint32_t day = (nowSec > 1700000000) ? static_cast<uint32_t>(nowSec / 86400) : 0U;
-    const uint32_t storedDay = day != 0U ? app_nvs::readUInt(kNvsNsWifi, kNvsKeyWifiRecDay, 0U) : 0U;
-    const uint8_t n = day != 0U && day == storedDay ? app_nvs::readUChar(kNvsNsWifi, kNvsKeyWifiRecRest, 0U) : 0U;
-    return recoveryRestartsUsed(day, storedDay, n);
+constexpr const char kBudgetKey[] = "rec_budget";
+RecoveryBudgetCache s_budget{};
+
+uint32_t recoveryDay() {
+    const time_t now = time(nullptr);
+    return now > 1700000000 ? static_cast<uint32_t>(now / 86400) : 0U;
 }
 
-void recoveryNoteRestart() {
-    time_t nowSec = time(nullptr);
-    const uint32_t day = (nowSec > 1700000000) ? static_cast<uint32_t>(nowSec / 86400) : 0U;
+bool readBudget(nvs_handle_t handle, RecoveryRestartNote &note) {
+    uint64_t packed = 0;
+    const esp_err_t err = nvs_get_u64(handle, kBudgetKey, &packed);
+    if (err == ESP_OK) {
+        note = recoveryUnpackNote(packed);
+        return true;
+    }
+    if (err != ESP_ERR_NVS_NOT_FOUND) {
+        return false;
+    }
+    // Preserve the legacy budget until the first successful single-key write.
+    const esp_err_t dayErr = nvs_get_u32(handle, kNvsKeyWifiRecDay, &note.day);
+    const esp_err_t countErr = nvs_get_u8(handle, kNvsKeyWifiRecRest, &note.n);
+    return (dayErr == ESP_OK && countErr == ESP_OK) || (dayErr == ESP_ERR_NVS_NOT_FOUND && countErr == ESP_ERR_NVS_NOT_FOUND);
+}
+
+uint8_t recoveryRestartsUsedToday(unsigned long nowMs) {
+    const uint32_t day = recoveryDay();
     if (day == 0U) {
-        return;
+        return kWlanRecoveryMaxRestartsPerDay;
     }
-    // After claim, writeUInt/writeUChar reject wifi. Read+write rec_* under one lock (BUG-NET-01).
+    if (s_budget.needsRead(day, nowMs)) {
+        app_nvs::ScopedNvsLock lock;
+        nvs_handle_t handle{};
+        RecoveryRestartNote note{};
+        s_budget = {day, kWlanRecoveryMaxRestartsPerDay, nowMs};
+        if (nvs_open(kNvsNsWifi, NVS_READONLY, &handle) == ESP_OK) {
+            if (readBudget(handle, note)) {
+                s_budget.used = recoveryRestartsUsed(day, note.day, note.n);
+            }
+            nvs_close(handle);
+        }
+    }
+    return s_budget.used;
+}
+
+bool recoveryNoteRestart() {
+    // After shutdown claim: recheck under the NVS lock, never charge a stale snapshot.
     app_nvs::ScopedNvsLock lock;
-    Preferences prefs;
-    if (!prefs.begin(kNvsNsWifi, false)) {
-        ESP_LOGE(TAG, "NVS wifi: recovery rec_* begin failed");
-        return;
+    const uint32_t day = recoveryDay();
+    s_budget = {day, kWlanRecoveryMaxRestartsPerDay, millis()};
+    nvs_handle_t handle{};
+    if (day == 0U || nvs_open(kNvsNsWifi, NVS_READWRITE, &handle) != ESP_OK) {
+        return false;
     }
-    const uint32_t storedDay = prefs.getUInt(kNvsKeyWifiRecDay, 0U);
-    const uint8_t storedN = prefs.getUChar(kNvsKeyWifiRecRest, 0U);
-    const RecoveryRestartNote note = recoveryNextRestartNote(day, storedDay, storedN);
-    const size_t wDay = prefs.putUInt(kNvsKeyWifiRecDay, note.day);
-    const size_t wRst = prefs.putUChar(kNvsKeyWifiRecRest, note.n);
-    prefs.end();
-    if (wDay == 0U || wRst == 0U) {
-        ESP_LOGE(TAG, "NVS wifi: recovery rec_* write failed day=%" PRIu32 " n=%u", note.day, static_cast<unsigned>(note.n));
-    }
+    RecoveryRestartNote stored{};
+    const bool saved = readBudget(handle, stored) && s_budget.reserve(stored, [&](uint64_t packed) {
+        return nvs_set_u64(handle, kBudgetKey, packed) == ESP_OK && nvs_commit(handle) == ESP_OK;
+    });
+    nvs_close(handle);
+    return saved;
 }
 
 } // namespace
@@ -78,7 +106,7 @@ void wlanRecoveryServiceLoop() {
     const bool restartPossible = !apMode && !connected && hasCreds && !otaBlock &&
                                  uptimeMs >= kWlanRecoveryMinUptimeBeforeRestartMs && s_recovery.linkDownSinceMs != 0UL &&
                                  nowMs - s_recovery.linkDownSinceMs >= kWlanRecoveryRestartAfterMs;
-    const uint8_t restartsUsed = restartPossible ? recoveryRestartsUsedToday() : 0U;
+    const uint8_t restartsUsed = restartPossible ? recoveryRestartsUsedToday(nowMs) : 0U;
 
     const unsigned long lastForcedBeforeDecide = s_recovery.lastForcedReassocMs;
     const WlanRecoveryAction action = wlanRecoveryDecide(apMode, connected, otaBlock, hasCreds, nowMs, uptimeMs, s_recovery,

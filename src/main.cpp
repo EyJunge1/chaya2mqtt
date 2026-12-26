@@ -119,7 +119,7 @@ void setup() {
     webServerBegin();
 
     mqttSetup();
-    displaySetContentAllowed(!configIsApMode() && mqttCfgIsHeartReady());
+    displaySetContentAllowed(displayShowsHeart(configIsApMode(), mqttCfgIsBrokerConfigured()));
 
     // Run startup blink before the button task touches the LED GPIO (otherwise both race on ledOutput).
     buttonStartupBlink();

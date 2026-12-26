@@ -46,16 +46,10 @@ static void blinkSoftOffArmedLed() { ledPlayPreset(LedPreset::SoftOff); }
 static bool waitForPwrRelease() {
     SoftOffReleaseSettle settle{};
     const unsigned long startedMs = millis();
-    bool timedOut = false;
     for (;;) {
-        const unsigned long nowMs = millis();
-        if (!timedOut && nowMs - startedMs >= kSoftOffReleaseTimeoutMs) {
-            ESP_LOGW(TAG, "PWR soft-off: release timeout (%lu ms) — latch cut deferred until sleep gate",
-                     kSoftOffReleaseTimeoutMs);
-            timedOut = true;
-        }
-        if (softOffReleaseSettled(settle, digitalRead(pins::kPwrButton), nowMs, kSoftOffReleaseSettleMs)) {
-            return timedOut;
+        const auto result = softOffCheckRelease(settle, digitalRead(pins::kPwrButton), millis(), startedMs);
+        if (result != SoftOffRelease::Waiting) {
+            return result == SoftOffRelease::TimedOut;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }

@@ -12,9 +12,10 @@
 
   let status = $state<WifiConnectStatus>({ state: "testing", ssid: "" });
   let busy = $state(false);
-  let prevState = $state<WifiConnectStatus["state"] | null>(null);
+  let alive = false;
+  let timer: number | undefined;
   let redirectTimerId: number | undefined;
-  let pollSeq = 0;
+  const pollMs = 700;
 
   const IPV4_HOST = /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d{1,2})\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d{1,2})$/;
 
@@ -42,31 +43,34 @@
     }
   }
 
+  function schedulePoll(delay = pollMs) {
+    timer = window.setTimeout(() => void tick(delay), delay);
+  }
+
+  async function tick(delay = pollMs) {
+    let next: WifiConnectStatus;
+    try {
+      next = await api.getWifiConnectStatus();
+    } catch {
+      if (alive) schedulePoll(Math.min(delay * 2, 10_000));
+      return;
+    }
+    if (!alive) return;
+    status = next;
+    if (next.state === "fail") {
+      onToast(i18n.t("toast.wifi-connect-failed"), "error");
+    } else if (next.state === "ok") {
+      onToast(i18n.t("toast.wifi-connect-ok"), "success");
+    } else {
+      schedulePoll();
+    }
+  }
+
   $effect(() => {
-    let alive = true;
-    let timer: number | undefined;
-    const tick = async () => {
-      const seq = ++pollSeq;
-      try {
-        const s = await api.getWifiConnectStatus();
-        if (!alive || seq !== pollSeq) return;
-        if (s.state === "fail" && prevState !== "fail") {
-          onToast(i18n.t("toast.wifi-connect-failed"), "error");
-        } else if (s.state === "ok" && prevState !== "ok") {
-          onToast(i18n.t("toast.wifi-connect-ok"), "success");
-        }
-        prevState = s.state;
-        status = s;
-      } catch {
-        /* keep polling */
-      } finally {
-        if (alive) timer = window.setTimeout(() => void tick(), 700);
-      }
-    };
+    alive = true;
     void tick();
     return () => {
       alive = false;
-      pollSeq += 1;
       window.clearTimeout(timer);
       if (redirectTimerId !== undefined) {
         window.clearTimeout(redirectTimerId);
@@ -85,6 +89,7 @@
     busy = true;
     try {
       const res = await api.commitWifiConnect();
+      if (!alive) return;
       if (!res.ok) {
         onToast(i18n.t("toast.wifi-commit-failed"), "error");
         return;
@@ -95,27 +100,28 @@
       if (redirectTimerId !== undefined) window.clearTimeout(redirectTimerId);
       redirectTimerId = window.setTimeout(() => window.location.replace(target), 2000);
     } catch {
-      onToast(i18n.t("toast.wifi-commit-failed"), "error");
+      if (alive) onToast(i18n.t("toast.wifi-commit-failed"), "error");
     } finally {
-      if (redirectTimerId === undefined) busy = false;
+      if (alive && redirectTimerId === undefined) busy = false;
     }
   }
 
   async function retry() {
+    if (busy) return;
     busy = true;
     try {
       const res = await api.retryWifiConnect();
+      if (!alive) return;
       if (!res.ok) {
         onToast(i18n.t("toast.wifi-retry-failed"), "error");
         return;
       }
-      pollSeq += 1;
-      prevState = "testing";
       status = { state: "testing", ssid: status.ssid };
+      schedulePoll();
     } catch {
-      onToast(i18n.t("toast.wifi-retry-failed"), "error");
+      if (alive) onToast(i18n.t("toast.wifi-retry-failed"), "error");
     } finally {
-      busy = false;
+      if (alive) busy = false;
     }
   }
 

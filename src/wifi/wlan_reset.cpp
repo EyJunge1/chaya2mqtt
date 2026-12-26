@@ -63,14 +63,15 @@ WlanForceReassocResult wlanForceStaReassoc(const char *reasonTag) {
             return WlanForceReassocResult::Deferred;
         }
         const wifi_mode_t mode = WiFi.getMode();
-        if (mode == WIFI_STA || mode == WIFI_AP_STA) {
-            if (!WiFi.STA.connect()) {
-                ESP_LOGD(TAG, "WiFi.STA.connect() failed");
-            }
+        if ((mode != WIFI_STA && mode != WIFI_AP_STA) || wlanStaConnectedOk()) {
+            wlanWifiApiUnlock();
+            return WlanForceReassocResult::SkippedConnected;
+        }
+        if (!WiFi.STA.connect()) {
+            ESP_LOGD(TAG, "WiFi.STA.connect() failed");
         }
         wlanWifiApiUnlock();
-        // Soft connect is not a force — caller must not increment fail-count (RC-NET-10).
-        return WlanForceReassocResult::Deferred;
+        return WlanForceReassocResult::SoftAttempted;
     }
     // Hostname (NVS / g_nvsMutex) before g_wifiApiMutex — same order as wlan_boot.
     char staHostname[kDeviceStaHostnameBufLen]{};
@@ -134,14 +135,16 @@ static void waitEpdIdleForDestructiveWork(const char *what) {
     }
 }
 
-bool wlanControlledRestart(const char *reasonTag, void (*afterClaim)()) {
+bool wlanControlledRestart(const char *reasonTag, bool (*afterClaim)()) {
     if (g_factoryResetQueued.load(std::memory_order_acquire) || otaBlocksDestructiveAction() || !systemShutdownTryClaim()) {
         ESP_LOGW(TAG, "WLAN controlled restart skipped (%s) — shutdown, factory, or OTA owns the device",
                  reasonTag != nullptr ? reasonTag : "n/a");
         return false;
     }
-    if (afterClaim != nullptr) {
-        afterClaim();
+    if (afterClaim != nullptr && !afterClaim()) {
+        systemShutdownRelease();
+        ESP_LOGW(TAG, "WLAN restart cancelled: recovery budget not persisted");
+        return false;
     }
     ESP_LOGE(TAG, "WLAN controlled restart (%s)", reasonTag != nullptr ? reasonTag : "n/a");
     flushAllHeartCountersIfDirty();

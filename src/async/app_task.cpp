@@ -83,7 +83,9 @@ static void appTaskFn(void *) {
     s_appTaskHandle.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
     chayaTaskWatchdogSubscribe(TAG);
     static uint32_t s_stackLogCounter = 0;
+#if defined(CORE_DEBUG_LEVEL) && CORE_DEBUG_LEVEL > 0
     static uint32_t s_heapLogCounter = 0;
+#endif
     uint32_t lastBatteryMs = millis() - kBatteryPollMs;
     for (;;) {
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500));
@@ -115,13 +117,23 @@ static void appTaskFn(void *) {
             }
         }
 
+#if defined(CORE_DEBUG_LEVEL) && CORE_DEBUG_LEVEL > 0
         ++s_heapLogCounter;
         if (s_heapLogCounter >= 120U) {
             s_heapLogCounter = 0U;
             ESP_LOGI(TAG, "heap free=%zu min=%zu largest=%zu", static_cast<size_t>(esp_get_free_heap_size()),
                      static_cast<size_t>(esp_get_minimum_free_heap_size()),
                      static_cast<size_t>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)));
+            const auto logRegion = [](const char *name, uint32_t caps) {
+                multi_heap_info_t info{};
+                heap_caps_get_info(&info, caps | MALLOC_CAP_8BIT);
+                ESP_LOGI(TAG, "%s free=%zu min=%zu largest=%zu", name, info.total_free_bytes, info.minimum_free_bytes,
+                         info.largest_free_block);
+            };
+            logRegion("internal", MALLOC_CAP_INTERNAL);
+            logRegion("psram", MALLOC_CAP_SPIRAM);
         }
+#endif
 
         chayaTaskWatchdogReset();
         logTaskStackHighWaterPeriodic(TAG, s_stackLogCounter, 120);

@@ -19,7 +19,6 @@
 #include <esp_log.h>
 
 #include <atomic>
-#include <climits>
 #include <cstdio>
 #include <cstring>
 
@@ -67,8 +66,7 @@ bool s_haveLastMqttStatus = false;
 bool s_lastMqttPageConn = false;
 bool s_haveLastOta = false;
 uint32_t s_lastOtaGeneration = 0;
-bool s_haveLastDevice = false;
-int s_lastBatteryPct = INT_MIN;
+SseBatteryCache s_lastBattery{};
 
 portMUX_TYPE s_esCacheMux = portMUX_INITIALIZER_UNLOCKED;
 WifiStaNetCache s_wifiNetCache{};
@@ -236,7 +234,7 @@ void webEventsTick() {
         }
     }
     if (wantDevice) {
-        if (!s_haveLastDevice || s_lastBatteryPct != batteryPct) {
+        if (s_lastBattery.changed(batteryMv, batteryPct)) {
             deviceDirty = true;
         }
     }
@@ -317,8 +315,7 @@ void webEventsTick() {
         const size_t plen = buildDeviceBatteryPayload(batteryMv, batteryPct, buf, sizeof(buf));
         if (sseSendEvent("device", buf, plen, sizeof(buf))) {
             portENTER_CRITICAL(&s_esCacheMux);
-            s_haveLastDevice = true;
-            s_lastBatteryPct = batteryPct;
+            s_lastBattery = {batteryMv, batteryPct, true};
             portEXIT_CRITICAL(&s_esCacheMux);
         } else {
             retryBits |= kSseDevice;

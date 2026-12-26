@@ -423,6 +423,40 @@ void test_soft_off_blocked_when_factory_owns() {
     TEST_ASSERT_FALSE(softOffAllowed(false, false, false, false, false, true));
 }
 
+void test_recovery_budget_cache_and_failed_write() {
+    RecoveryBudgetCache budget{};
+    TEST_ASSERT_FALSE(budget.needsRead(0U, 1UL));
+    TEST_ASSERT_TRUE(budget.needsRead(200U, 1UL));
+    budget = {200U, 2U, 1UL};
+    TEST_ASSERT_FALSE(budget.reserve({200U, 2U}, [](uint64_t) { return false; }));
+    TEST_ASSERT_EQUAL_UINT8(kWlanRecoveryMaxRestartsPerDay, budget.used);
+    WlanRecoveryState state{1UL, 0UL};
+    TEST_ASSERT_TRUE(wlanRecoveryDecide(false, false, false, true, 900001UL, 900001UL, state, budget.used) ==
+                     WlanRecoveryAction::ForcedReassoc);
+    TEST_ASSERT_FALSE(budget.needsRead(200U, 251UL));
+    TEST_ASSERT_FALSE(budget.needsRead(200U, 300000UL));
+    TEST_ASSERT_TRUE(budget.needsRead(200U, 300001UL));
+    TEST_ASSERT_TRUE(budget.needsRead(201U, 251UL));
+}
+
+void test_recovery_budget_reservation_rechecks_limit() {
+    RecoveryBudgetCache budget{200U, 0U, 1UL};
+    uint64_t saved = 0;
+    auto save = [&](uint64_t packed) {
+        saved = packed;
+        return true;
+    };
+    TEST_ASSERT_FALSE(budget.reserve({200U, 3U}, save));
+    TEST_ASSERT_EQUAL_UINT32(0U, saved);
+    TEST_ASSERT_TRUE(budget.reserve({200U, 2U}, save));
+    TEST_ASSERT_EQUAL_UINT32(200U, recoveryUnpackNote(saved).day);
+    TEST_ASSERT_EQUAL_UINT8(3U, recoveryUnpackNote(saved).n);
+    TEST_ASSERT_EQUAL_UINT8(3U, budget.used);
+    budget.day = 201U;
+    TEST_ASSERT_TRUE(budget.reserve(recoveryUnpackNote(saved), save));
+    TEST_ASSERT_EQUAL_UINT8(1U, recoveryUnpackNote(saved).n);
+}
+
 void test_recovery_restart_note() {
     const RecoveryRestartNote unsynced = recoveryNextRestartNote(0U, 100U, 2U);
     TEST_ASSERT_EQUAL_UINT32(0U, unsynced.day);
@@ -484,6 +518,15 @@ void test_nvs_write_allowed_after_lock() {
     TEST_ASSERT_FALSE(nvsWriteAllowedAfterLock(true, false, nullptr));
 }
 
+void test_ota_soft_attempt_cools_down_without_counting_force() {
+    const auto result = WlanForceReassocResult::SoftAttempted;
+    TEST_ASSERT_FALSE(wlanForceCallerShouldUndo(result));
+    TEST_ASSERT_FALSE(wlanForceCallerShouldCountFail(result));
+    const auto deadline = wlanReconnectDeadline(100UL, kWifiSoftReconnectAttemptsBeforeForce);
+    TEST_ASSERT_TRUE(wlanMsBeforeDeadline(350UL, deadline));
+    TEST_ASSERT_FALSE(wlanMsBeforeDeadline(deadline, deadline));
+}
+
 void test_wlan_force_caller_should_undo() {
     TEST_ASSERT_TRUE(wlanForceCallerShouldUndo(WlanForceReassocResult::Deferred));
     TEST_ASSERT_FALSE(wlanForceCallerShouldUndo(WlanForceReassocResult::Begun));
@@ -536,11 +579,14 @@ int main(int, char **) {
     RUN_TEST(test_wlan_scan_deadline_wrap);
     RUN_TEST(test_wlan_unpack_invalid_static_falls_back_dhcp);
     RUN_TEST(test_soft_off_blocked_when_factory_owns);
+    RUN_TEST(test_recovery_budget_cache_and_failed_write);
+    RUN_TEST(test_recovery_budget_reservation_rechecks_limit);
     RUN_TEST(test_recovery_restart_note);
     RUN_TEST(test_wifi_sta_password_apply);
     RUN_TEST(test_wlan_mdns_kick_should_consume);
     RUN_TEST(test_factory_wipe_should_abort);
     RUN_TEST(test_nvs_write_allowed_after_lock);
+    RUN_TEST(test_ota_soft_attempt_cools_down_without_counting_force);
     RUN_TEST(test_wlan_force_caller_should_undo);
     RUN_TEST(test_wifi_scan_may_start_kick);
     RUN_TEST(test_wlan_nvs_blob_or_defaults);

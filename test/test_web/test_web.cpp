@@ -11,6 +11,52 @@
 #include "web/sse_send_pure.hpp"
 #include "web/wifi_status_cache_pure.hpp"
 
+void test_settings_retry_exhaustion_and_resubmit() {
+    SettingsApplyRetry retry{};
+    TEST_ASSERT_TRUE(retry.due(1, 0));
+    TEST_ASSERT_TRUE(retry.finish(1, 1, 0, false));
+    TEST_ASSERT_FALSE(retry.due(1, 999));
+    TEST_ASSERT_TRUE(retry.due(1, 1000));
+    TEST_ASSERT_TRUE(retry.finish(1, 1, 1000, false));
+    TEST_ASSERT_FALSE(retry.due(1, 2999));
+    TEST_ASSERT_TRUE(retry.due(1, 3000));
+    TEST_ASSERT_TRUE(retry.finish(1, 1, 3000, false));
+    TEST_ASSERT_FALSE(retry.due(1, 6999));
+    TEST_ASSERT_TRUE(retry.due(1, 7000));
+    const bool pending = retry.finish(1, 1, 7000, false);
+    TEST_ASSERT_FALSE(pending);
+    TEST_ASSERT_FALSE(retry.due(1, 60000));
+    TEST_ASSERT_FALSE(webAdminRestartBlocked(false, false, pending, false, false));
+    TEST_ASSERT_FALSE(webAdminOtaStartBlocked(false, pending, false, false));
+    TEST_ASSERT_TRUE(settingsHaveDraft(pending, true));
+    TEST_ASSERT_TRUE(retry.due(2, 7001));
+    TEST_ASSERT_TRUE(retry.finish(2, 2, 7001, false));
+    TEST_ASSERT_TRUE(retry.due(2, 8001));
+    TEST_ASSERT_FALSE(retry.finish(2, 2, 8001, true));
+    TEST_ASSERT_FALSE(settingsHaveDraft(false, false));
+}
+
+void test_settings_retry_superseded_and_clock_wrap() {
+    SettingsApplyRetry retry{};
+    TEST_ASSERT_TRUE(retry.finish(4, 4, UINT32_MAX - 499U, false));
+    TEST_ASSERT_FALSE(retry.due(4, 499));
+    TEST_ASSERT_TRUE(retry.due(4, 500));
+    TEST_ASSERT_TRUE(retry.finish(4, 5, 500, true));
+    TEST_ASSERT_TRUE(retry.finish(4, 5, 500, false));
+    TEST_ASSERT_TRUE(retry.due(5, 500));
+    TEST_ASSERT_TRUE(settingsHaveDraft(true, false));
+}
+
+void test_sse_battery_voltage_only_change() {
+    SseBatteryCache cache{};
+    TEST_ASSERT_TRUE(cache.changed(0, 0));
+    cache = {3800, 50, true};
+    TEST_ASSERT_FALSE(cache.changed(3800, 50));
+    TEST_ASSERT_TRUE(cache.changed(3801, 50));
+    TEST_ASSERT_TRUE(cache.changed(3800, 51));
+    TEST_ASSERT_TRUE(cache.changed(0, -1));
+}
+
 void test_json_string_copy() {
     JsonDocument doc;
     TEST_ASSERT_FALSE(deserializeJson(doc, R"(["en","de\u0000x","abc",42,""])"));
@@ -256,6 +302,9 @@ void test_wifi_sta_net_resolve_stores_disconnected() {
 
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_settings_retry_exhaustion_and_resubmit);
+    RUN_TEST(test_settings_retry_superseded_and_clock_wrap);
+    RUN_TEST(test_sse_battery_voltage_only_change);
     RUN_TEST(test_json_string_copy);
     RUN_TEST(test_ui_pref_syntax);
     RUN_TEST(test_settings_range_helpers);

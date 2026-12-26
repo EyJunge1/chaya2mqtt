@@ -35,7 +35,7 @@ void mqttCfgSnapshot(MqttConfig *out);
 auto mqttCfgIsBrokerConfigured() -> bool;
 /** True when a partner device ID is set (non-empty after sanitization). */
 auto mqttCfgIsPaired() -> bool;
-/** True when broker and partner are set — ready for the operational heart view. */
+/** True when broker and partner are set — required to send hearts. */
 auto mqttCfgIsHeartReady() -> bool;
 void mqttCfgTopicPubLockedCopy(char *out, size_t outLen);
 

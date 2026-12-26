@@ -11,10 +11,10 @@ Persisted as `cfg/disp_view` ([`view_state.hpp`](../../src/display/view_state.hp
 
 | View | Meaning |
 | --- | --- |
-| `Heart` | Online paired heart + RX/TX deltas |
+| `Heart` | Heart + RX/TX deltas, with or without a partner |
 | `HeartCrack` | Offline / link broken heart |
 | `SetupQr` | SoftAP WIFI QR splash |
-| `ProductTitle` | Waiting / unpaired title |
+| `ProductTitle` | Waiting for broker configuration |
 | `PowerOff` | Soft-off farewell frame |
 | `Unknown` | Unset / force refresh |
 
@@ -22,8 +22,10 @@ Persisted as `cfg/disp_view` ([`view_state.hpp`](../../src/display/view_state.hp
 
 ## Content gate
 
-`displaySetContentAllowed(false)` during SoftAP / unpaired setup blocks heart
-content until STA + pairing allow it. Modes: Content / BootIfChanged / PowerOffWait
+STA mode with a configured broker enables the counters independently of pairing.
+After five minutes of continuous Wi-Fi or MQTT loss the heart changes to `HeartCrack`.
+SoftAP and missing broker configuration block heart content.
+Modes: Content / BootIfChanged / PowerOffWait
 ([`display.hpp`](../../src/display/display.hpp)).
 
 ## Task behaviour

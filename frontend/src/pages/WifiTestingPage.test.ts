@@ -21,6 +21,7 @@ vi.mock("../api/client", () => ({
 afterEach(() => {
   cleanup();
   router.replace("/");
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -30,6 +31,54 @@ describe("WifiTestingPage", () => {
     setLanguage("en");
     getWifiConnectStatus.mockResolvedValue({ state: "testing", ssid: "HomeNet" });
     abortWifiConnect.mockResolvedValue({ ok: true });
+  });
+
+  it("stops at fail, resumes after retry and stops again at ok", async () => {
+    vi.useFakeTimers();
+    getWifiConnectStatus
+      .mockResolvedValueOnce({ state: "fail", ssid: "HomeNet" })
+      .mockResolvedValue({ state: "ok", ssid: "HomeNet" });
+    retryWifiConnect.mockResolvedValue({ ok: true });
+    render(WifiTestingPage, { props: { onToast: vi.fn() } });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(getWifiConnectStatus).toHaveBeenCalledOnce();
+    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(getWifiConnectStatus).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Save & reboot" })).toBeInTheDocument();
+  });
+
+  it("backs off on errors and resets the delay after recovery", async () => {
+    vi.useFakeTimers();
+    getWifiConnectStatus.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+    render(WifiTestingPage, { props: { onToast: vi.fn() } });
+    await vi.advanceTimersByTimeAsync(1399);
+    expect(getWifiConnectStatus).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(2800);
+    expect(getWifiConnectStatus).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(701);
+    expect(getWifiConnectStatus).toHaveBeenCalledTimes(4);
+  });
+
+  it("ignores a commit completed after unmount", async () => {
+    getWifiConnectStatus.mockResolvedValue({ state: "ok", ssid: "HomeNet" });
+    let finish!: () => void;
+    commitWifiConnect.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ ok: true, next: "/" });
+      }),
+    );
+    const onToast = vi.fn();
+    const { unmount } = render(WifiTestingPage, { props: { onToast } });
+    await fireEvent.click(await screen.findByRole("button", { name: "Save & reboot" }));
+    expect(commitWifiConnect).toHaveBeenCalledOnce();
+    unmount();
+    onToast.mockClear();
+    const timeout = vi.spyOn(window, "setTimeout");
+    finish();
+    await Promise.resolve();
+    expect(onToast).not.toHaveBeenCalled();
+    expect(timeout).not.toHaveBeenCalledWith(expect.any(Function), 2000);
   });
 
   it("shows only the testing panel while connecting", async () => {

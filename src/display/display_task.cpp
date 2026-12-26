@@ -146,14 +146,13 @@ bool displayPostHeartRedraw(TickType_t waitTicks) {
         s_heartDrawPending.store(true, std::memory_order_release);
         return true;
     }
+    // Clear before publishing: the consumer may already have scheduled a retry when xQueueSend returns.
+    s_heartDrawPending.store(false, std::memory_order_release);
     if (!displayPostMsg(DisplayMsg::Cmd::DrawHeart, 0, waitTicks)) {
         s_heartDrawQueued.store(false, std::memory_order_release);
         s_heartDrawPending.store(true, std::memory_order_release);
         return false;
     }
-    // Timestamp is set when runEpdRefresh actually starts (BUG-UI-01).
-    // Queued draw captures the latest counters at paint time; later changes re-set pending.
-    s_heartDrawPending.store(false, std::memory_order_release);
     return true;
 }
 
@@ -174,15 +173,16 @@ bool displayPostHeartBootIfChanged(TickType_t waitTicks) {
     return true;
 }
 
-static TickType_t displayHeartPendingWaitTicks() {
+static TickType_t displayHeartPendingWaitTicks(const DisplayHeartRetry &retry) {
     constexpr unsigned long kIdlePollMs = 1000UL;
     // Deferred work cannot be posted during shutdown. Do not spin on an expired timer.
     if (g_systemShutdownInProgress.load(std::memory_order_acquire) || s_powerOffPending.load(std::memory_order_acquire)) {
         return pdMS_TO_TICKS(kIdlePollMs);
     }
+    const unsigned long now = millis();
     const unsigned long waitMs =
-        displayHeartRedrawWaitMs(millis(), s_lastHeartRedrawEnqueueMs.load(std::memory_order_relaxed), kHeartRedrawMinIntervalMs,
-                                 s_heartDrawPending.load(std::memory_order_acquire));
+        displayHeartRedrawWaitMs(now, s_lastHeartRedrawEnqueueMs.load(std::memory_order_relaxed), kHeartRedrawMinIntervalMs,
+                                 s_heartDrawPending.load(std::memory_order_acquire), retry.remaining(now));
     if (waitMs == ULONG_MAX) {
         // Finite idle poll so a deferred pending flag set by another task is noticed.
         return pdMS_TO_TICKS(kIdlePollMs);
@@ -190,7 +190,8 @@ static TickType_t displayHeartPendingWaitTicks() {
     if (waitMs == 0UL) {
         return 0;
     }
-    return pdMS_TO_TICKS(waitMs);
+    const TickType_t ticks = pdMS_TO_TICKS(waitMs);
+    return ticks == 0 ? 1 : ticks;
 }
 
 static void displaySignalDrawIdle() {
@@ -231,7 +232,13 @@ static bool runEpdRefresh(DisplayView logView, const char *label, DrawFn &&draw,
     if (!displayBeginPersistentRefresh(persistRequired)) {
         return false;
     }
-    if (requireContentAllowed && !displayContentAllowed()) {
+    const auto stillRequested = [logView, requireContentAllowed]() {
+        if (logView == DisplayView::ProductTitle || logView == DisplayView::SetupQr) {
+            return displaySplashCurrent();
+        }
+        return !requireContentAllowed || displayContentAllowed();
+    };
+    if (!stillRequested()) {
         wlanEndLowInterferenceForEpd();
         return false;
     }
@@ -241,7 +248,7 @@ static bool runEpdRefresh(DisplayView logView, const char *label, DrawFn &&draw,
     ESP_LOGI(TAG, "EPD refresh start view=%d (%s)", static_cast<int>(logView), label);
     const unsigned long refreshStartMs = millis();
     ledRefreshPulseHold();
-    if (requireContentAllowed && !displayContentAllowed()) {
+    if (!stillRequested()) {
         ledRefreshPulseEnd();
         wlanEndLowInterferenceForEpd();
         return false;
@@ -268,12 +275,13 @@ static bool runEpdRefresh(DisplayView logView, const char *label, DrawFn &&draw,
 static void displayTaskFn(void *) {
     /* No esp_task_wdt on this task: E-Ink full refresh can block >> default TWDT interval (see displayInit). */
     static uint32_t s_stackLogCounter = 0;
+    DisplayHeartRetry retry{};
     for (;;) {
         DisplayMsg msg;
-        const TickType_t waitTicks = displayHeartPendingWaitTicks();
+        const TickType_t waitTicks = displayHeartPendingWaitTicks(retry);
         if (xQueueReceive(g_displayCmdQueue, &msg, waitTicks) != pdTRUE) {
             // Trailing-edge timeout: flush a deferred heart redraw with the latest counters.
-            if (s_splashDrawPending.exchange(false, std::memory_order_acq_rel) &&
+            if (s_splashDrawPending.exchange(false, std::memory_order_acq_rel) && displaySplashCurrent() &&
                 !s_powerOffPending.load(std::memory_order_acquire) &&
                 !displayPostMsg(DisplayMsg::Cmd::DrawSplash, kDrawOnlyIfViewChanged, 0)) {
                 s_splashDrawPending.store(true, std::memory_order_release);
@@ -286,11 +294,17 @@ static void displayTaskFn(void *) {
         }
         switch (msg.cmd) {
         case DisplayMsg::Cmd::DrawHeart: {
-            // Drop queued heart paints after unpair (or while still on waiting title).
+            // Discard pending heart paints after broker removal or a switch to SoftAP.
             if (!displayContentAllowed()) {
                 ESP_LOGI(TAG, "heart draw skipped; not content-allowed");
                 s_heartDrawQueued.store(false, std::memory_order_release);
                 s_heartDrawPending.store(false, std::memory_order_release);
+                break;
+            }
+            // Also gate fresh producer messages; a queue notification bypasses the receive timeout.
+            if (retry.remaining(millis()) != 0UL) {
+                s_heartDrawQueued.store(false, std::memory_order_release);
+                s_heartDrawPending.store(true, std::memory_order_release);
                 break;
             }
             const DisplayHeartIcon icon = displayTaskDesiredHeartIcon();
@@ -312,10 +326,14 @@ static void displayTaskFn(void *) {
                         return targetView;
                     },
                     true, true)) {
+                if (displayContentAllowed()) {
+                    retry.failed(millis());
+                }
                 s_heartDrawQueued.store(false, std::memory_order_release);
                 s_heartDrawPending.store(true, std::memory_order_release);
                 break;
             }
+            retry = {};
             const int paintedShownRx = heartCounterDeltaPure(drawn.heartCounterRaw, drawn.counterBaselineRaw);
             const int paintedShownTx = heartCounterDeltaPure(drawn.heartSentCounterRaw, drawn.sentCountBaselineRaw);
             s_lastDrawnRx.store(drawn.heartCounterRaw, std::memory_order_relaxed);
@@ -341,6 +359,10 @@ static void displayTaskFn(void *) {
             break;
         }
         case DisplayMsg::Cmd::DrawSplash: {
+            if (!displaySplashCurrent()) {
+                break;
+            }
+            retry = {};
             const DisplayView targetView = displaySplashTargetView();
             if (!displayRefreshRequired(configGetDisplayView(), targetView, msg.payload == kDrawOnlyIfViewChanged)) {
                 ESP_LOGI(TAG, "splash view unchanged; refresh skipped");
@@ -351,7 +373,9 @@ static void displayTaskFn(void *) {
                 break;
             }
             if (!runEpdRefresh(targetView, "splash", []() { return drawSplashScreen(); })) {
-                s_splashDrawPending.store(true, std::memory_order_release);
+                if (displaySplashCurrent()) {
+                    s_splashDrawPending.store(true, std::memory_order_release);
+                }
                 break;
             }
             s_splashDrawPending.store(false, std::memory_order_release);

@@ -29,3 +29,33 @@ inline auto webAdminDeferredApplyAllowed(bool shutdown, bool otaBusy, bool facto
 
 /** RC-WEB-15: MQTT apply is unqueued when version is strictly ahead of the last queued NetCmd. */
 inline auto webAdminMqttApplyUnqueuedPure(uint32_t version, uint32_t queued) -> bool { return version > queued; }
+
+/** App-task only. A superseding POST has its own retry budget and never inherits a delay. */
+struct SettingsApplyRetry {
+    static constexpr unsigned maxRetries = 3;
+    uint32_t version = 0;
+    uint32_t failedAt = 0;
+    unsigned failures = 0;
+
+    [[nodiscard]] auto due(uint32_t current, uint32_t now) const -> bool {
+        return current != version || failures == 0U || (failures <= maxRetries && now - failedAt >= (1000U << (failures - 1U)));
+    }
+
+    /** Return whether another attempt is pending. Never finish a newer POST. */
+    auto finish(uint32_t attempted, uint32_t current, uint32_t now, bool ok) -> bool {
+        if (attempted != current) {
+            return true;
+        }
+        if (version != current || ok) {
+            failures = 0;
+            version = current;
+        }
+        if (ok) {
+            return false;
+        }
+        failedAt = now;
+        return ++failures <= maxRetries;
+    }
+};
+
+inline auto settingsHaveDraft(bool pending, bool failed) -> bool { return pending || failed; }

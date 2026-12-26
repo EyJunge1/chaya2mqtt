@@ -18,6 +18,7 @@ bool displayPostHeartBootIfChanged(TickType_t waitTicks);
 void displayTaskSetDesiredHeartIcon(DisplayHeartIcon icon);
 DisplayHeartIcon displayTaskDesiredHeartIcon();
 
+bool displaySplashCurrent();
 void displayTaskDrainDrawIdleSem();
 void displayTaskSetSplashDrawPending(bool pending);
 bool displayTaskWaitDrawIdle(uint32_t timeoutMs);

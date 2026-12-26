@@ -267,6 +267,13 @@ void test_audio_overflow_drain_skips_same_kind() {
     TEST_ASSERT_TRUE(audioShouldPlayOverflowPending(false, AudioMsg::Kind::Tx, AudioMsg::Kind::Tx));
 }
 
+void test_display_heart_requires_sta_and_broker_only() {
+    TEST_ASSERT_FALSE(displayShowsHeart(true, false));
+    TEST_ASSERT_FALSE(displayShowsHeart(true, true));
+    TEST_ASSERT_FALSE(displayShowsHeart(false, false));
+    TEST_ASSERT_TRUE(displayShowsHeart(false, true));
+}
+
 void test_display_link_offline_grace() {
     TEST_ASSERT_EQUAL_UINT(300000UL, kDisplayOfflineGraceMs);
 
@@ -469,6 +476,7 @@ int main(int, char **) {
     RUN_TEST(test_led_tx_phase_allows_send_start);
     RUN_TEST(test_led_tx_phase_can_finish_to_background);
     RUN_TEST(test_audio_overflow_drain_skips_same_kind);
+    RUN_TEST(test_display_heart_requires_sta_and_broker_only);
     RUN_TEST(test_display_link_offline_grace);
     RUN_TEST(test_timers_start_at_millis_zero);
     RUN_TEST(test_display_link_millis_wrap);

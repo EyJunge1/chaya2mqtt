@@ -15,6 +15,16 @@
 #include "mqtt/mqtt_publish_ack.hpp"
 #include "mqtt/pairing.hpp"
 
+void test_device_id_only_created_when_missing() {
+    constexpr int missing = 1;
+    TEST_ASSERT_TRUE(deviceIdLoadDecision(missing, missing, "", 0) == DeviceIdLoad::Create);
+    TEST_ASSERT_TRUE(deviceIdLoadDecision(0, missing, "abc123", 7) == DeviceIdLoad::UseStored);
+    TEST_ASSERT_TRUE(deviceIdLoadDecision(2, missing, "abc123", 7) == DeviceIdLoad::Retry);
+    TEST_ASSERT_TRUE(deviceIdLoadDecision(3, missing, "", 0) == DeviceIdLoad::Retry);
+    TEST_ASSERT_TRUE(deviceIdLoadDecision(0, missing, "abc123", 6) == DeviceIdLoad::Retry);
+    TEST_ASSERT_TRUE(deviceIdLoadDecision(0, missing, "xxxxxx", 7) == DeviceIdLoad::Retry);
+}
+
 void test_mqtt_topic_syntax() {
     TEST_ASSERT_TRUE(mqttTopicSyntaxOk("chaya2mqtt/a1b2c3", 128));
     TEST_ASSERT_FALSE(mqttTopicSyntaxOk("", 128));
@@ -180,6 +190,14 @@ void test_counter_payload_parse() {
     TEST_ASSERT_FALSE(mqttParseCounterPayload("12345678901", 11, &v));
     TEST_ASSERT_TRUE(mqttParseCounterPayload("0", 1, &v));
     TEST_ASSERT_EQUAL_INT(0, static_cast<int>(v));
+}
+
+void test_mqtt_handshake_power() {
+    TEST_ASSERT_TRUE(mqttKeepHandshakeAwake(true, false, true, false));
+    TEST_ASSERT_FALSE(mqttKeepHandshakeAwake(false, false, true, false)); // backoff
+    TEST_ASSERT_FALSE(mqttKeepHandshakeAwake(true, true, true, false));   // CONNECTED before pending clears
+    TEST_ASSERT_FALSE(mqttKeepHandshakeAwake(true, false, false, false));
+    TEST_ASSERT_FALSE(mqttKeepHandshakeAwake(true, false, true, true));
 }
 
 void test_backoff_helpers() {
@@ -555,6 +573,7 @@ void test_monthly_archive() {
 
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_device_id_only_created_when_missing);
     RUN_TEST(test_monthly_archive);
     RUN_TEST(test_heart_history_tracks_mutual_days);
     RUN_TEST(test_heart_history_clock_and_pairing);
@@ -573,6 +592,7 @@ int main(int, char **) {
     RUN_TEST(test_device_lwt_topic);
     RUN_TEST(test_sanitize_partner_and_server);
     RUN_TEST(test_counter_payload_parse);
+    RUN_TEST(test_mqtt_handshake_power);
     RUN_TEST(test_backoff_helpers);
     RUN_TEST(test_publish_ack_state);
     RUN_TEST(test_publish_ack_begin_blocked_after_confirm);

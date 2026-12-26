@@ -5,6 +5,9 @@
 
 #include <cstdint>
 
+/** Pairing controls messaging, not the local counters or link indicator. */
+constexpr auto displayShowsHeart(bool apMode, bool brokerConfigured) -> bool { return !apMode && brokerConfigured; }
+
 /** Which Lucide heart glyph the STA heart screen should show. */
 enum class DisplayHeartIcon : uint8_t {
     Filled = 0,

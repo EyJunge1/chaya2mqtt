@@ -6,7 +6,8 @@ Interactive (default): SUB to the ESP's receive topic, PUB to its corresponding 
 Smoke mode (--smoke): deterministic pass/fail check without keyboard input.
 Hardware smoke (--hardware-smoke): additionally waits for a manual device heart.
 
-Enter local configuration below or override it via CLI.
+Copy .env.example to .env next to this script and set MQTT_HOST, MQTT_USER and MQTT_PASS.
+CLI options override environment variables, which override .env.
 Never commit real credentials.
 """
 
@@ -22,6 +23,7 @@ import sys
 import threading
 import time
 from contextlib import suppress
+from pathlib import Path
 from typing import Any
 
 try:
@@ -30,11 +32,28 @@ except ImportError:  # pragma: no cover
     print("Missing dependency: pip install paho-mqtt", file=sys.stderr)
     raise
 
-# ----- Local configuration (do not commit real secrets) -----
-MQTT_HOST = ""
+
+def _local_config(path: Path) -> dict[str, str]:
+    """Read literal KEY=value lines from the optional .env file."""
+    if not path.is_file():
+        return {}
+
+    values = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip() in {"MQTT_HOST", "MQTT_USER", "MQTT_PASS"}:
+            value = value.strip()
+            if len(value) >= 2 and value[0] in "'\"" and value[-1] == value[0]:
+                value = value[1:-1]
+            values[key.strip()] = value
+    return values
+
+
+_local = _local_config(Path(__file__).with_name(".env"))
+MQTT_HOST = os.getenv("MQTT_HOST", _local.get("MQTT_HOST", ""))
 MQTT_PORT = 8883
-MQTT_USER = ""
-MQTT_PASS = ""
+MQTT_USER = os.getenv("MQTT_USER", _local.get("MQTT_USER", ""))
+MQTT_PASS = os.getenv("MQTT_PASS", _local.get("MQTT_PASS", ""))
 
 # Defaults follow the pairing model: each device publishes to chaya2mqtt/<own_id>
 # and subscribes to chaya2mqtt/<partner_id>. Override via CLI for a real pair.
@@ -48,20 +67,19 @@ def _conn_ok(reason_code: Any) -> bool:
     try:
         return int(reason_code) == 0
     except (TypeError, ValueError):
-        return True
+        return False
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="Simulates the MQTT counterpart to the ESP32 (TLS). "
-        "Defaults are defined at the top of the script; CLI options override them."
+        "CLI options override the environment and local configuration."
     )
-    p.add_argument("--host", help="MQTT broker (default: MQTT_HOST in the script)")
+    p.add_argument("--host", help="MQTT broker (default: MQTT_HOST)")
+    p.add_argument("--topic-lwt", help="Device presence topic if pairing ID differs from device ID")
     p.add_argument("--port", type=int, help=f"MQTT port (default: {MQTT_PORT})")
-    p.add_argument("--user", help="MQTT user (default: MQTT_USER in the script)")
-    p.add_argument(
-        "--pass", dest="password", help="MQTT password (default: MQTT_PASS in the script)"
-    )
+    p.add_argument("--user", help="MQTT user (default: MQTT_USER)")
+    p.add_argument("--pass", dest="password", help="MQTT password (default: MQTT_PASS)")
     p.add_argument("--topic-pub", dest="topic_pub", help="Publish topic (default: MQTT_TOPIC_PUB)")
     p.add_argument(
         "--topic-sub", dest="topic_sub", help="Subscribe topic (default: MQTT_TOPIC_SUB)"
@@ -96,18 +114,27 @@ class SimulatorState:
         self.esp_online: bool | None = None
         self.got_counter = False
         self.quit_event = threading.Event()
+        self._counter_floor = 0
+        self._advanced = False
 
-    def set_remote_counter(self, value: int) -> None:
+    def set_remote_counter(self, value: int, *, retained: bool = False) -> None:
         """Store the latest counter received from the ESP."""
         with self._lock:
             self.received_hearts = value
             self.got_counter = True
+            if not retained and value > self._counter_floor:
+                self._advanced = True
+            self._counter_floor = max(self._counter_floor, value)
 
-    def next_sent_value(self) -> int:
-        """Increment and return the next outgoing heart counter."""
+    def arm_counter_check(self) -> None:
+        """Only a new live high after the action prompt can satisfy the test."""
         with self._lock:
-            self.sent_hearts += 1
-            return self.sent_hearts
+            self._advanced = False
+
+    def advanced(self) -> bool:
+        """Late retained messages raise the baseline but never signal a send."""
+        with self._lock:
+            return self._advanced
 
     def hearts(self) -> int:
         """Return the latest counter received from the ESP."""
@@ -129,15 +156,17 @@ class SimulatorState:
                 self.esp_online = False
 
 
-def _make_client(
+def make_client(
     user: str,
     password: str,
     topic_sub: str,
     state: SimulatorState,
     *,
     interactive_prompt: Any | None = None,
+    topic_lwt: str | None = None,
 ) -> mqtt.Client:
-    lwt_topic = f"{topic_sub}/lwt"
+    """Configure a TLS client for counter and per-device presence messages."""
+    lwt_topic = topic_lwt or f"{topic_sub}/lwt"
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
         client_id=f"chaya2mqtt-sim-{os.getpid()}",
@@ -173,12 +202,16 @@ def _make_client(
             print(f"[ESP32] Status: {txt}", flush=True)
             return
         if msg.topic == topic_sub:
-            try:
-                remote = int(msg.payload.decode("utf-8").strip())
-            except (UnicodeDecodeError, ValueError):
+            if not (
+                1 <= len(msg.payload) <= 10
+                and msg.payload.isdigit()
+                and int(msg.payload) <= 2147483647
+            ):
                 print("[WARN] Invalid counter payload, ignoring.", flush=True)
                 return
-            state.set_remote_counter(remote)
+            remote = int(msg.payload)
+
+            state.set_remote_counter(remote, retained=msg.retain)
             print(f"Remote counter (sent by ESP): {remote}", flush=True)
             if interactive_prompt is not None:
                 interactive_prompt()
@@ -204,7 +237,8 @@ def _publish_heart(client: mqtt.Client, state: SimulatorState, topic_pub: str) -
     if not client.is_connected():
         print("[WARN] Not connected — cannot publish.", flush=True)
         return False
-    n = state.next_sent_value()
+    # Only the input thread (or smoke driver) publishes. Retry the same value after a lost ACK.
+    n = state.sent_hearts + 1
     payload = str(n).encode("utf-8")
     info = client.publish(topic_pub, payload, qos=1, retain=True)
     ok = info.rc == mqtt.MQTT_ERR_SUCCESS
@@ -215,6 +249,7 @@ def _publish_heart(client: mqtt.Client, state: SimulatorState, topic_pub: str) -
         except RuntimeError:
             ok = False
     if ok:
+        state.sent_hearts = n
         print(f"-> Counter {n} (retained) to {topic_pub}", flush=True)
     else:
         print("[WARN] Publish failed.", flush=True)
@@ -231,10 +266,11 @@ def run_smoke(
     timeout: float,
     *,
     require_device_counter_increment: bool = False,
+    topic_lwt: str | None = None,
 ) -> int:
     """Return 0 on PASS, 1 on FAIL."""
     state = SimulatorState()
-    client = _make_client(user, password, topic_sub, state)
+    client = make_client(user, password, topic_sub, state, topic_lwt=topic_lwt)
     print(f"[SMOKE] Connecting to {host}:{port} (TLS)…", flush=True)
     try:
         client.connect(host, port, keepalive=60)
@@ -242,14 +278,35 @@ def run_smoke(
         print(f"[FAIL] connect: {e}", file=sys.stderr, flush=True)
         return 1
 
-    client.loop_start()
+    try:
+        client.loop_start()
+        return _smoke_exchange(client, state, topic_pub, timeout, require_device_counter_increment)
+    finally:
+        _close_client(client, state)
+
+
+def _close_client(client: mqtt.Client, state: SimulatorState) -> None:
+    state.quit_event.set()
+    try:
+        with suppress(OSError):
+            client.disconnect()
+    finally:
+        client.loop_stop()
+
+
+def _smoke_exchange(
+    client: mqtt.Client,
+    state: SimulatorState,
+    topic_pub: str,
+    timeout: float,
+    require_device_counter_increment: bool,
+) -> int:
     deadline = time.monotonic() + max(1.0, timeout)
-    connected_wait = time.monotonic() + 10.0
+    connected_wait = min(deadline, time.monotonic() + 10.0)
     while time.monotonic() < connected_wait and not client.is_connected():
         time.sleep(0.1)
     if not client.is_connected():
         print("[FAIL] Broker connection not established", flush=True)
-        client.loop_stop()
         return 1
 
     print("[SMOKE] Waiting for ESP LWT=online or counter payload…", flush=True)
@@ -264,32 +321,20 @@ def run_smoke(
             "Check topics/pairing/broker.",
             flush=True,
         )
-        state.quit_event.set()
-        client.loop_stop()
-        with suppress(OSError):
-            client.disconnect()
         return 1
 
     if not _publish_heart(client, state, topic_pub):
         print("[FAIL] Publish to ESP lacked QoS-1 PUBACK", flush=True)
-        state.quit_event.set()
-        client.loop_stop()
         return 1
 
     if require_device_counter_increment:
-        if not state.got_counter:
-            print("[FAIL] Hardware smoke requires an initial ESP counter", flush=True)
-            state.quit_event.set()
-            client.loop_stop()
-            return 1
-        baseline = state.hearts()
+        # A fresh board announces presence but has no retained TX until its first send.
+        state.arm_counter_check()
         print("[ACTION] Send one heart on the device button or Web Admin.", flush=True)
-        while time.monotonic() < deadline and state.hearts() <= baseline:
+        while time.monotonic() < deadline and not state.advanced():
             time.sleep(0.1)
-        if state.hearts() <= baseline:
+        if not state.advanced():
             print("[FAIL] ESP counter did not advance before timeout", flush=True)
-            state.quit_event.set()
-            client.loop_stop()
             return 1
     else:
         time.sleep(0.5)
@@ -298,12 +343,6 @@ def run_smoke(
         f"counter_seen={state.got_counter}, last_rx={state.hearts()})",
         flush=True,
     )
-    state.quit_event.set()
-    client.loop_stop()
-    try:
-        client.disconnect()
-    except OSError as exc:
-        print(f"[Warn] disconnect: {exc}", file=sys.stderr, flush=True)
     return 0
 
 
@@ -314,6 +353,7 @@ def run_interactive(
     password: str,
     topic_pub: str,
     topic_sub: str,
+    topic_lwt: str | None = None,
 ) -> int:
     """Run the interactive MQTT counterpart until the user exits."""
     state = SimulatorState()
@@ -329,7 +369,9 @@ def run_interactive(
             flush=True,
         )
 
-    client = _make_client(user, password, topic_sub, state, interactive_prompt=prompt)
+    client = make_client(
+        user, password, topic_sub, state, interactive_prompt=prompt, topic_lwt=topic_lwt
+    )
 
     def input_loop() -> None:
         time.sleep(0.3)
@@ -358,20 +400,14 @@ def run_interactive(
         print(f"[ERROR] connect: {e}", file=sys.stderr, flush=True)
         return 1
 
-    client.loop_start()
-    threading.Thread(target=input_loop, name="stdin", daemon=True).start()
-
     try:
-        while not state.quit_event.is_set():
-            time.sleep(0.2)
+        client.loop_start()
+        threading.Thread(target=input_loop, name="stdin", daemon=True).start()
+        state.quit_event.wait()
     except KeyboardInterrupt:
         state.quit_event.set()
-
-    client.loop_stop()
-    try:
-        client.disconnect()
-    except OSError as exc:
-        print(f"[Warn] disconnect: {exc}", file=sys.stderr, flush=True)
+    finally:
+        _close_client(client, state)
     print("\n[Goodbye]", flush=True)
     return 0
 
@@ -389,7 +425,7 @@ def main() -> None:
     topic_sub = (args.topic_sub or MQTT_TOPIC_SUB).strip()
 
     if not host:
-        parser.error("Set MQTT_HOST in the script or specify --host.")
+        parser.error("Set MQTT_HOST in the environment or local config, or specify --host.")
 
     if args.smoke or args.hardware_smoke:
         raise SystemExit(
@@ -402,9 +438,12 @@ def main() -> None:
                 topic_sub,
                 args.timeout,
                 require_device_counter_increment=args.hardware_smoke,
+                topic_lwt=args.topic_lwt,
             )
         )
-    raise SystemExit(run_interactive(host, port, user, password, topic_pub, topic_sub))
+    raise SystemExit(
+        run_interactive(host, port, user, password, topic_pub, topic_sub, args.topic_lwt)
+    )
 
 
 if __name__ == "__main__":

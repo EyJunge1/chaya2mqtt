@@ -84,7 +84,9 @@ void webAdminLoop() {
     const bool otaBusyForApply = otaBlocksDestructiveAction();
     const bool factoryQueued = g_factoryResetQueued.load(std::memory_order_acquire);
     // The app task polls every 500 ms. Self-notifying while blocked would spin instead of waiting.
+    static SettingsApplyRetry retries{};
     if (g_webAdminSettingsApplyPending.load(std::memory_order_acquire) &&
+        retries.due(g_webAdminSettingsApplyVersion.load(std::memory_order_acquire), millis()) &&
         webAdminDeferredApplyAllowed(shutdownInProgress, otaBusyForApply, factoryQueued)) {
         uint8_t daysApply;
         char langApply[3];
@@ -122,8 +124,7 @@ void webAdminLoop() {
         rxMsApply = g_webAdminPendingRxMs;
         applyVersion = g_webAdminSettingsApplyVersion.load(std::memory_order_acquire);
         portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
-        // Attempt every write (no && short-circuit) so a mid-chain NVS fail does not
-        // leave later fields unapplied (QUAL-04). Pending stays set until all succeed.
+        // Attempt every write so a mid-chain NVS fail does not leave later fields unapplied.
         // RC-WEB-42: timed write lock + TWDT between sets; abort remaining writes if Factory claimed.
         const app_nvs::ScopedNvsLockTimeout timedLock(app_nvs::kNvsSettingsApplyLockTimeoutTicks);
         bool ok = true;
@@ -147,17 +148,18 @@ void webAdminLoop() {
         ok &= applyOne([&] { return configSetAudioRxVolume(audioRxVolumeApply); });
         ok &= applyOne([&] { return configSetAudioQuietHours(quiet0Apply, quiet1Apply); });
         ok &= applyOne([&] { return configSetAudioTones(txHzApply, txMsApply, rxHzApply, rxMsApply); });
+        const uint32_t finishedAt = millis();
         portENTER_CRITICAL(&g_webAdminSettingsPendingMux);
-        g_webAdminSettingsNvsWriteFailed.store(!ok, std::memory_order_release);
-        if (ok) {
-            if (g_webAdminSettingsApplyVersion.load(std::memory_order_acquire) == applyVersion) {
-                g_webAdminSettingsApplyPending.store(false, std::memory_order_release);
-                if (g_webAdminSettingsApplyVersion.load(std::memory_order_acquire) != applyVersion) {
-                    g_webAdminSettingsApplyPending.store(true, std::memory_order_release);
-                }
-            }
+        const uint32_t current = g_webAdminSettingsApplyVersion.load(std::memory_order_relaxed);
+        const bool pending = retries.finish(applyVersion, current, finishedAt, ok);
+        if (current == applyVersion) {
+            g_webAdminSettingsNvsWriteFailed.store(!ok, std::memory_order_release);
+            g_webAdminSettingsApplyPending.store(pending, std::memory_order_release);
         }
         portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
+        if (!pending && !ok) {
+            ESP_LOGE(TAG, "Settings persistence failed; retaining draft until resubmission or restart");
+        }
         if (ok) {
             ledApplyEnabled();
             if (speakerInstalledApply) {
@@ -165,7 +167,6 @@ void webAdminLoop() {
             }
             (void)displayRequest(DisplayMsg::Cmd::DrawHeart, DisplayRequestMode::Content, 0U);
         }
-        // On failure keep pending so a later loop can retry (QUAL-04).
     }
 
     // RC-WEB-01: snapshot version before send; do not re-read after enqueue.

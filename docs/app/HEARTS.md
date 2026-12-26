@@ -16,8 +16,9 @@ Prefix `chaya2mqtt/` ([`src/mqtt/mqtt_config.hpp`](../../src/mqtt/mqtt_config.hp
 | `chaya2mqtt/<partnerId>` | Subscribe (RX from partner) |
 | `chaya2mqtt/<deviceId>/lwt` | Per-board LWT (unique device ID, not pairing ID) |
 
-Heart ready = broker configured **and** partner set (`mqttCfgIsHeartReady`).
-No partner → broker may still connect; no subscribe / send; waiting title on panel.
+Sending requires a configured broker **and** a partner (`mqttCfgIsHeartReady`).
+Without a partner, STA still shows the heart and counters when a broker is configured,
+but the board does not subscribe to or send hearts.
 
 ## Send / receive
 

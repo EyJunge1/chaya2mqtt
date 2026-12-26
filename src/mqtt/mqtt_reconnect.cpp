@@ -2,6 +2,7 @@
 
 #include "mqtt_internal.hpp"
 
+#include "async/system_lifecycle.hpp"
 #include "backoff.hpp"
 #include "config.hpp"
 #include "wifi/wlan.hpp"
@@ -54,14 +55,16 @@ bool mqttSetup() {
 
 bool mqttIsConnected() { return s_connected.load(std::memory_order_acquire); }
 
-static void mqttLoopApplyWifiPowerSaveOnConnectChange(bool connected, bool &wasConnected) {
-    if (wasConnected && !connected) {
-        wlanSetStaPowerSaveMqttActive(false);
+// Owned exclusively by the network task, not by asynchronous MQTT callbacks.
+static bool s_handshakeAwake = false;
+
+static void mqttRestoreModemSleep() {
+    if (s_handshakeAwake &&
+        !mqttKeepHandshakeAwake(s_connectPending.load(std::memory_order_acquire), mqttIsConnected(), wlanStaConnectedOk(),
+                                g_systemShutdownInProgress.load(std::memory_order_acquire)) &&
+        wlanSetMqttHandshakeAwake(false)) {
+        s_handshakeAwake = false;
     }
-    if (connected && !wasConnected) {
-        wlanSetStaPowerSaveMqttActive(true);
-    }
-    wasConnected = connected;
 }
 
 static void mqttLoopTryReconnect(MqttConfig &loopCfg) {
@@ -114,9 +117,19 @@ static void mqttLoopTryReconnect(MqttConfig &loopCfg) {
         return;
     }
 
+    if (g_systemShutdownInProgress.load(std::memory_order_acquire) || !wlanSetMqttHandshakeAwake(true)) {
+        mqttPostponeConnect(kMqttNtpRetryMs);
+        return;
+    }
+    s_handshakeAwake = true;
     if (!mqttClientLock()) {
         ESP_LOGW(TAG, "MQTT start skipped: mutex timeout");
         applyDisconnectFailureBackoff(/*wifiSuspect=*/!wlanStaConnectedOk());
+        return;
+    }
+    // The display or shutdown task may have taken ownership during the mutex wait.
+    if (wlanEpdRefreshActive() || g_systemShutdownInProgress.load(std::memory_order_acquire) || !wlanStaConnectedOk()) {
+        mqttClientUnlock();
         return;
     }
     s_connectPending.store(true, std::memory_order_release);
@@ -140,7 +153,8 @@ static void mqttLoopTryReconnect(MqttConfig &loopCfg) {
 }
 
 void mqttLoop() {
-    if (wlanEpdRefreshActive()) {
+    mqttRestoreModemSleep();
+    if (wlanEpdRefreshActive() || g_systemShutdownInProgress.load(std::memory_order_acquire)) {
         // Keep kill/reconnect work pending; network task must stay short for TWDT.
         return;
     }
@@ -149,6 +163,7 @@ void mqttLoop() {
 
     if (s_mqttKillCoalesce.exchange(false, std::memory_order_acq_rel)) {
         mqttKillClient();
+        mqttRestoreModemSleep();
     }
 
     static MqttConfig s_loopCfg{};
@@ -167,9 +182,6 @@ void mqttLoop() {
     }
 
     if (s_loopCfg.server[0] == '\0') {
-        if (wlanStaConnectedOk()) {
-            wlanSetStaPowerSaveMqttActive(true);
-        }
         if (!mqttClientLockTimed()) {
             return;
         }
@@ -182,11 +194,8 @@ void mqttLoop() {
         return;
     }
 
-    static bool wasConnected = false;
-    const bool connected = mqttIsConnected();
-    mqttLoopApplyWifiPowerSaveOnConnectChange(connected, wasConnected);
-
     mqttLoopTryReconnect(s_loopCfg);
+    mqttRestoreModemSleep();
 }
 
 void mqttPostponeConnect(unsigned long delayMs) {

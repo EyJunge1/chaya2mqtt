@@ -106,3 +106,33 @@ inline auto recoveryNextRestartNote(uint32_t day, uint32_t storedDay, uint8_t st
     note.n = n;
     return note;
 }
+
+inline auto recoveryPackNote(RecoveryRestartNote note) -> uint64_t { return (static_cast<uint64_t>(note.day) << 8U) | note.n; }
+
+inline auto recoveryUnpackNote(uint64_t packed) -> RecoveryRestartNote {
+    return {static_cast<uint32_t>(packed >> 8U), static_cast<uint8_t>(packed)};
+}
+
+// Network task only. A failed reservation takes the same reassociation path as a full budget.
+struct RecoveryBudgetCache {
+    uint32_t day = 0;
+    uint8_t used = 0;
+    unsigned long checkedAt = 0;
+
+    auto needsRead(uint32_t today, unsigned long now) const -> bool {
+        return today != 0U && (today != day || now - checkedAt >= 300000UL);
+    }
+
+    template <typename Save> auto reserve(RecoveryRestartNote stored, Save save) -> bool {
+        used = kWlanRecoveryMaxRestartsPerDay;
+        if (recoveryRestartsUsed(day, stored.day, stored.n) >= kWlanRecoveryMaxRestartsPerDay) {
+            return false;
+        }
+        const auto note = recoveryNextRestartNote(day, stored.day, stored.n);
+        if (!save(recoveryPackNote(note))) {
+            return false;
+        }
+        used = note.n;
+        return true;
+    }
+};

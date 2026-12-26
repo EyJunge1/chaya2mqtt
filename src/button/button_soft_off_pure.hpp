@@ -1,5 +1,7 @@
 #pragma once
 
+#include "button_config.hpp"
+
 /**
  * EXT1 ANY_LOW is level-triggered. Arm only when PWR is not already LOW
  * (Arduino digitalRead / rtc_gpio_get_level: LOW = 0).
@@ -24,4 +26,15 @@ inline auto softOffReleaseSettled(SoftOffReleaseSettle &st, int pwrLevel, unsign
         return false;
     }
     return nowMs - st.highSinceMs >= settleMs;
+}
+
+// A timeout only ends the pre-shutdown wait. It never authorizes EXT1.
+enum class SoftOffRelease : uint8_t { Waiting, Settled, TimedOut };
+
+inline auto softOffCheckRelease(SoftOffReleaseSettle &st, int level, unsigned long nowMs, unsigned long startedMs)
+    -> SoftOffRelease {
+    if (softOffReleaseSettled(st, level, nowMs, kSoftOffReleaseSettleMs)) {
+        return SoftOffRelease::Settled;
+    }
+    return nowMs - startedMs >= kSoftOffReleaseTimeoutMs ? SoftOffRelease::TimedOut : SoftOffRelease::Waiting;
 }

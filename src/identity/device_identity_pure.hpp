@@ -36,3 +36,13 @@ enum class DeviceIdFormatError : uint8_t { BadArgs, FormatFailed };
     }
     return deviceIdFormatFromBytes(std::span<const uint8_t, 3>{bytes, 3}, std::span<char>{out, outLen}).has_value();
 }
+
+// Only a confirmed missing namespace/key permits generation. A failed read must stay retryable.
+enum class DeviceIdLoad : uint8_t { UseStored, Create, Retry };
+
+inline auto deviceIdLoadDecision(int result, int notFound, const char *stored, size_t length) -> DeviceIdLoad {
+    if (result == notFound) {
+        return DeviceIdLoad::Create;
+    }
+    return result == 0 && length == kDeviceIdBufLen && deviceIdSyntaxOk(stored) ? DeviceIdLoad::UseStored : DeviceIdLoad::Retry;
+}

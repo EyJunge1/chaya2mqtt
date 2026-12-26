@@ -143,14 +143,8 @@ void setupWifiFinishStaConnected() {
 
     ledPlayPreset(LedPreset::WifiUp);
 
-    // The setup QR remains until STA connectivity is proven. Only then show
-    // the waiting title or the operational heart (broker + partner required).
-    displaySetContentAllowed(mqttCfgIsHeartReady());
-    if (mqttCfgIsHeartReady()) {
-        (void)displayRequest(DisplayMsg::Cmd::DrawHeart, DisplayRequestMode::BootIfChanged);
-    } else {
-        (void)displayRequest(DisplayMsg::Cmd::DrawSplash, DisplayRequestMode::BootIfChanged);
-    }
+    // The setup QR remains until STA connectivity is proven.
+    displayApplyNetworkView(false, mqttCfgIsBrokerConfigured());
 }
 
 static int8_t s_epdSavedTxPowerQdbm = 0;

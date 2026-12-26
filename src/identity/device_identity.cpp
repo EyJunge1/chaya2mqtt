@@ -12,6 +12,7 @@
 #include <Preferences.h>
 #include <esp_log.h>
 #include <esp_random.h>
+#include <nvs.h>
 
 DEFINE_LOG_TAG("DEV_ID");
 
@@ -41,20 +42,23 @@ bool persistDeviceId(Preferences &prefs, const char *id) {
 void ensureDeviceIdLocked(char *out, size_t outLen) {
     out[0] = '\0';
 
-    Preferences prefs;
-    if (prefs.begin(kNvsNsCfg, true)) {
-        char stored[kDeviceIdBufLen]{};
-        if (prefs.isKey(kNvsKeyCfgDeviceId)) {
-            static_cast<void>(prefs.getString(kNvsKeyCfgDeviceId, stored, sizeof(stored)));
-            prefs.end();
-            if (deviceIdSyntaxOk(stored)) {
-                std::memcpy(out, stored, kDeviceIdBufLen);
-                return;
-            }
-            ESP_LOGW(TAG, "Invalid cfg/device_id in NVS — regenerating");
-        } else {
-            prefs.end();
-        }
+    char stored[kDeviceIdBufLen]{};
+    size_t length = sizeof(stored);
+    nvs_handle_t handle{};
+    esp_err_t result = nvs_open(kNvsNsCfg, NVS_READONLY, &handle);
+    if (result == ESP_OK) {
+        result = nvs_get_str(handle, kNvsKeyCfgDeviceId, stored, &length);
+        nvs_close(handle);
+    }
+    switch (deviceIdLoadDecision(result, ESP_ERR_NVS_NOT_FOUND, stored, length)) {
+    case DeviceIdLoad::UseStored:
+        std::memcpy(out, stored, sizeof(stored));
+        return;
+    case DeviceIdLoad::Retry:
+        ESP_LOGE(TAG, "Cannot load valid device_id (NVS result %d); leaving storage unchanged", result);
+        return;
+    case DeviceIdLoad::Create:
+        break;
     }
 
     char generated[kDeviceIdBufLen]{};
@@ -63,6 +67,7 @@ void ensureDeviceIdLocked(char *out, size_t outLen) {
     }
     ESP_LOGI(TAG, "Created random device id: %s", generated);
 
+    Preferences prefs;
     if (!persistDeviceId(prefs, generated)) {
         ESP_LOGW(TAG, "device_id NVS write failed; using RAM-only id %s until reboot", generated);
     }
