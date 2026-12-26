@@ -14,7 +14,7 @@ Sibling: scripts/case/no_battery/
 - FDM optimized: walls >= 1.2 mm, overhangs <= 45°, hole ceilings teardrop/45°,
   notches at hook roots softened, 45° chamfers on bed-facing edges
 CadQuery 2.x - `python3 scripts/case/battery/battery_case_model.py`
-  writes print-ready STLs to ./out (lid outer face on the bed).
+  writes print-ready STEP files to ./out (lid outer face on the bed).
 
 Coordinates = Waveshare STEP (component side +z):
   PCB x 0..34, y -4..43.8, z -1..0 | Display glass z -4.5 | USB-C bottom x=17, z=0
@@ -25,7 +25,6 @@ import math
 import os
 
 import cadquery as cq
-import trimesh
 
 # ------------------------------------------------------------------ Parameters
 WALL_SIDE, WALL_FRONT, LID_T = 1.6, 1.2, 1.4
@@ -703,18 +702,6 @@ def dock():
     return body, base_z
 
 
-def clean_stl(path):
-    """Remove degenerate (zero-area) triangles from STL tessellation -> watertight."""
-    m = trimesh.load(path, process=False)
-    m = trimesh.Trimesh(m.vertices, m.faces, process=False)
-    m.merge_vertices(digits_vertex=4)
-    m.update_faces(m.nondegenerate_faces(height=1e-6))
-    m.remove_unreferenced_vertices()
-    trimesh.repair.fix_normals(m)
-    m.export(path)
-    return m.is_watertight
-
-
 def drop_to_bed(workplane):
     """Center in XY and place bottom face on Z=0 (print bed)."""
     bb = workplane.val().BoundingBox()
@@ -729,7 +716,5 @@ if __name__ == "__main__":
         ("case_battery_button", drop_to_bed(buttons_print())),
     ]
     for name, part in parts:
-        path = f"out/{name}.stl"
-        cq.exporters.export(part, path, tolerance=0.01, angularTolerance=0.1)
-        clean_stl(path)
+        cq.exporters.export(part, f"out/{name}.step")
     print(f"Case outer: {W:.1f} x {H:.1f} x {T:.1f} mm")

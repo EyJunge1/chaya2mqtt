@@ -1,4 +1,4 @@
-"""Run wall_thickness on print-oriented STLs and map thin spots back to model coords.
+"""Run wall_thickness on print-oriented STEP files and map thin spots back to model coords.
 
 Usage:
   python3 scripts/case/tools/analyze_print_walls.py battery
@@ -40,7 +40,7 @@ def load_model(variant: str) -> Any:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Analyze wall thickness for one case variant's print STLs."""
+    """Analyze wall thickness for one case variant's print STEP files."""
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) != 1:
         usage = __doc__ or "Usage: analyze_print_walls.py battery|no_battery"
@@ -65,15 +65,15 @@ def main(argv: list[str] | None = None) -> int:
 
     jobs = [
         (
-            f"out/case_{variant}_front.stl",
+            f"out/case_{variant}_front.step",
             lab_front,
         ),
         (
-            f"out/case_{variant}_bottom.stl",
+            f"out/case_{variant}_bottom.step",
             lab_lid,
         ),
         (
-            f"out/case_{variant}_button.stl",
+            f"out/case_{variant}_button.step",
             None,
         ),
     ]

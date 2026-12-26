@@ -3,22 +3,22 @@
 Thickness at a point = diameter of the largest sphere that fits in the material there.
 Evaluated on the medial ridge; corner-only ridges are ignored.
 
-Usage: python3 scripts/case/tools/wall_thickness.py out/*.stl
+Usage: python3 scripts/case/tools/wall_thickness.py out/*.step
 """
 
 import sys
 
 import numpy as np
-import trimesh
 from matplotlib.path import Path
 from scipy import ndimage
+from step_mesh import load_step_mesh
 
 PITCH = 0.1
 
 
 def local_thickness(path):
     """Voxelize mesh and estimate local wall thickness on the medial ridge."""
-    m = trimesh.load(path)
+    m = load_step_mesh(path)
     lo = m.bounds[0] - 2 * PITCH
     shape = np.ceil((m.bounds[1] - lo) / PITCH).astype(int) + 2
     # Point grid -> inside/outside via ray test (robust, watertight mesh)

@@ -2,7 +2,6 @@
 
 import battery_case_model as ec
 import cadquery as cq
-import trimesh
 
 R = []
 
@@ -216,9 +215,11 @@ ok(
     inner_ok,
     "3D wall thickness see scripts/case/tools/wall_thickness.py",
 )
-# STL manifold
+# Validate the exported solids after a STEP round trip.
 for n in ["case_battery_front", "case_battery_bottom", "case_battery_button"]:
-    m = trimesh.load(f"out/{n}.stl")
-    ok(f"STL {n} watertight", m.is_watertight, f"{len(m.faces)} triangles")
+    model = cq.importers.importStep(f"out/{n}.step")
+    solids = model.solids().vals()
+    valid = bool(solids) and all(s.isValid() and s.Volume() > 0 for s in solids)
+    ok(f"STEP {n} valid", valid, f"{len(solids)} solids")
 print("\n".join(R))
 print(f"\nOuter size {ec.W:.1f} x {ec.H:.1f} x {ec.T:.1f} mm")

@@ -3,14 +3,14 @@
 Checks floating islands, overhangs >45°, bridge spans, thin walls, bed contact,
 and tip-over risk (center of mass above the first-layer footprint).
 
-Usage: python3 scripts/case/tools/simulate_print.py out/*.stl
+Usage: python3 scripts/case/tools/simulate_print.py out/*.step
 """
 
 import sys
 
 import numpy as np
-import trimesh
 from shapely.geometry import Point, Polygon
+from step_mesh import load_step_mesh
 
 LH, NOZ = 0.2, 0.4
 OVH_DEG = 45
@@ -38,8 +38,8 @@ def parts(g):
 
 
 def analyse(path):
-    """Run layer-wise printability checks on an STL mesh."""
-    m = trimesh.load(path)
+    """Run layer-wise printability checks on a STEP model."""
+    m = load_step_mesh(path)
     zs = np.arange(LH / 2, m.bounds[1, 2], LH)
     layers = [layer(m, z) for z in zs]
     rep = {
