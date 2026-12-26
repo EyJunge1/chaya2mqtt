@@ -23,7 +23,7 @@ afterEach(() => {
   router.replace("/");
   vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 describe("WifiTestingPage", () => {
@@ -46,6 +46,32 @@ describe("WifiTestingPage", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(getWifiConnectStatus).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: "Save & reboot" })).toBeInTheDocument();
+  });
+
+  it("stops polling when the connection test is no longer active", async () => {
+    vi.useFakeTimers();
+    getWifiConnectStatus.mockResolvedValue({ state: "idle", ssid: "" });
+    render(WifiTestingPage, { props: { onToast: vi.fn() } });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(getWifiConnectStatus).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status")).toHaveTextContent("No active test");
+  });
+
+  it.each(["lost response", "not_fail"])("resyncs a retry after %s", async (reason) => {
+    vi.useFakeTimers();
+    getWifiConnectStatus
+      .mockResolvedValueOnce({ state: "fail", ssid: "HomeNet" })
+      .mockResolvedValueOnce({ state: "testing", ssid: "HomeNet" })
+      .mockResolvedValue({ state: "ok", ssid: "HomeNet" });
+    if (reason === "not_fail") retryWifiConnect.mockResolvedValueOnce({ ok: false, error: reason });
+    else retryWifiConnect.mockRejectedValueOnce(new Error(reason));
+    render(WifiTestingPage, { props: { onToast: vi.fn() } });
+    await vi.advanceTimersByTimeAsync(0);
+    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(getWifiConnectStatus).toHaveBeenCalledTimes(3);
+    expect(retryWifiConnect).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Save & reboot" })).toBeEnabled();
   });
 
   it("backs off on errors and resets the delay after recovery", async () => {

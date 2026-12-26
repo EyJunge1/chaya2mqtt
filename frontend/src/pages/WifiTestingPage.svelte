@@ -61,7 +61,7 @@
       onToast(i18n.t("toast.wifi-connect-failed"), "error");
     } else if (next.state === "ok") {
       onToast(i18n.t("toast.wifi-connect-ok"), "success");
-    } else {
+    } else if (next.state === "testing") {
       schedulePoll();
     }
   }
@@ -112,17 +112,19 @@
     try {
       const res = await api.retryWifiConnect();
       if (!alive) return;
-      if (!res.ok) {
+      if (!res.ok && res.error !== "not_fail") {
         onToast(i18n.t("toast.wifi-retry-failed"), "error");
         return;
       }
-      status = { state: "testing", ssid: status.ssid };
-      schedulePoll();
     } catch {
-      if (alive) onToast(i18n.t("toast.wifi-retry-failed"), "error");
+      // The board may have accepted the retry even if the response was lost.
+      // Reconcile with GET instead of repeating a state-changing POST.
     } finally {
       if (alive) busy = false;
     }
+    if (!alive) return;
+    status = { state: "testing", ssid: status.ssid };
+    schedulePoll();
   }
 
   const statusText = $derived(

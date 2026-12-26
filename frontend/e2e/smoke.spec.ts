@@ -166,7 +166,22 @@ test("desktop workspace is framed, mobile and AP setup stay flush", async ({ pag
   await expect(workspace).toHaveCSS("margin-top", "8px");
   await expect(page.getByRole("complementary")).toHaveCSS("width", "268px");
   const scroller = page.getByTestId("content-scroll");
-  await expect(scroller).toHaveCSS("scrollbar-width", "thin");
+  // Headless Firefox on macOS can compute even an explicit `thin` as `none`.
+  const thin = await scroller.evaluate((el) => {
+    const probe = document.createElement("div");
+    probe.style.cssText = "overflow:auto;scrollbar-width:thin";
+    el.append(probe);
+    const width = getComputedStyle(probe).scrollbarWidth;
+    probe.remove();
+    return width;
+  });
+  await expect(scroller).toHaveCSS("scrollbar-width", thin);
+  await expect(scroller).toHaveCSS("overflow-y", "auto");
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await scroller.evaluate((el) => el.scrollTo(0, 100));
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await scroller.evaluate((el) => el.scrollTo(0, 0));
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(scroller).toHaveCSS("scrollbar-gutter", "stable");
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: /Wi.Fi connected/i })).toHaveAttribute(

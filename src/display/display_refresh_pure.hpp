@@ -62,21 +62,24 @@ inline auto displayHeartRedrawDecide(int currentRx, int currentTx, int lastDrawn
     return DisplayHeartRedrawDecision::QueueNow;
 }
 
-/**
- * How long the display task should wait for the next command when a deferred
- * heart redraw is pending. ULONG_MAX means wait forever (no pending work).
- */
 /** SkipUnchanged must drop a deferred pending flag (BUG-UI-02). */
 inline auto displayHeartSkipClearsPending(DisplayHeartRedrawDecision decision) -> bool {
     return decision == DisplayHeartRedrawDecision::SkipUnchanged;
 }
 
-/** Clear pending only when a re-read is still SkipUnchanged (RC-UI-02). */
-inline auto displayHeartSkipClearsPendingAfterReread(DisplayHeartRedrawDecision first, DisplayHeartRedrawDecision second)
-    -> bool {
-    return displayHeartSkipClearsPending(first) && displayHeartSkipClearsPending(second);
+template <typename Decide>
+inline auto displayHeartResolvePending(std::atomic<bool> &pending, Decide decide) -> DisplayHeartRedrawDecision {
+    const auto first = decide();
+    if (!displayHeartSkipClearsPending(first)) {
+        return first;
+    }
+    // Acquire earlier producers' updates before resampling. A later defer must
+    // survive even if it arrives just after the final counter read.
+    (void)pending.exchange(false, std::memory_order_acq_rel);
+    return decide();
 }
 
+/** ULONG_MAX means no pending work. */
 inline auto displayHeartRedrawWaitMs(unsigned long nowMs, unsigned long lastEnqueueMs, unsigned long minIntervalMs, bool pending,
                                      unsigned long retryMs = 0UL) -> unsigned long {
     if (!pending) {

@@ -22,6 +22,37 @@ void test_prepare_failure_backoff() {
     TEST_ASSERT_EQUAL_UINT32(1000, retry.remaining(now));
 }
 
+void test_defer_after_final_snapshot_survives_unchanged_post() {
+    std::atomic<bool> pending{false};
+    int rx = 4;
+    int reads = 0;
+    const auto decide = [&]() { return displayHeartRedrawDecide(rx, 0, 4, 0, false, false, 2000, 1000, 20000); };
+    const auto result = displayHeartResolvePending(pending, [&]() {
+        const auto snapshot = decide();
+        if (++reads == 2) {
+            // Another producer increments RX after the last sample, before the unchanged post returns.
+            ++rx;
+            pending.store(decide() == DisplayHeartRedrawDecision::DeferPending, std::memory_order_release);
+        }
+        return snapshot;
+    });
+    TEST_ASSERT_TRUE(result == DisplayHeartRedrawDecision::SkipUnchanged);
+    TEST_ASSERT_TRUE(pending.load());
+    TEST_ASSERT_EQUAL_UINT32(19000, displayHeartRedrawWaitMs(2000, 1000, 20000, pending.load()));
+}
+
+void test_unchanged_post_consumes_old_pending_and_rechecks() {
+    std::atomic<bool> pending{true};
+    const auto unchanged = []() { return DisplayHeartRedrawDecision::SkipUnchanged; };
+    TEST_ASSERT_TRUE(displayHeartResolvePending(pending, unchanged) == DisplayHeartRedrawDecision::SkipUnchanged);
+    TEST_ASSERT_FALSE(pending.load());
+    int reads = 0;
+    const auto changed = displayHeartResolvePending(pending, [&]() {
+        return ++reads == 1 ? DisplayHeartRedrawDecision::SkipUnchanged : DisplayHeartRedrawDecision::DeferPending;
+    });
+    TEST_ASSERT_TRUE(changed == DisplayHeartRedrawDecision::DeferPending);
+}
+
 void test_splash_superseded_then_requested_again() {
     DisplayViewIntent intent{};
     intent.latest.store(DisplayMsg::Cmd::DrawSplash);
@@ -82,6 +113,8 @@ void test_codec_aborts_at_each_failed_write() {
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_prepare_failure_backoff);
+    RUN_TEST(test_defer_after_final_snapshot_survives_unchanged_post);
+    RUN_TEST(test_unchanged_post_consumes_old_pending_and_rechecks);
     RUN_TEST(test_splash_superseded_then_requested_again);
     RUN_TEST(test_release_timeout_never_arms_ext1);
     RUN_TEST(test_release_stable_at_deadline);

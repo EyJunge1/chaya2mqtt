@@ -54,6 +54,11 @@ inline auto mqttConnectPrecheckDeferMsPure(bool brokerConfigured, bool wifiConne
     return 0;
 }
 
+/** Recheck after allocation and mutex waits: a fresh GOT_IP invalidates the earlier stability check. */
+inline auto mqttCanStartAfterLock(bool refreshActive, bool shuttingDown, bool staStable) -> bool {
+    return !refreshActive && !shuttingDown && staStable;
+}
+
 /** A disconnect handler also sets connectPending briefly; it must never initiate a wake. */
 inline auto mqttKeepHandshakeAwake(bool pending, bool connected, bool linkUp, bool shuttingDown) -> bool {
     return pending && !connected && linkUp && !shuttingDown;

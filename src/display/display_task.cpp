@@ -93,49 +93,27 @@ bool displayPostHeartRedraw(TickType_t waitTicks) {
         s_heartDrawPending.store(false, std::memory_order_release);
         return true;
     }
-    const int rx = heartCounter.load(std::memory_order_relaxed);
-    const int tx = heartSentCounter.load(std::memory_order_relaxed);
-    const int shownRx = heartDisplayRxDelta();
-    const int shownTx = heartDisplayTxDelta();
-    const unsigned long nowMs = millis();
-    const unsigned long lastMs = s_lastHeartRedrawEnqueueMs.load(std::memory_order_relaxed);
-    const bool iconChanged =
-        s_desiredHeartIcon.load(std::memory_order_acquire) != s_lastDrawnHeartIcon.load(std::memory_order_acquire);
-    const uint8_t batteryIcon = std::to_underlying(displayBatteryIcon(batteryPercent()));
-    const bool batteryIconChanged = batteryIcon != s_lastDrawnBatteryIcon.load(std::memory_order_acquire);
-    const uint8_t einkDark = configGetEinkDark() ? 1U : 0U;
-    const bool einkDarkChanged = einkDark != s_lastDrawnEinkDark.load(std::memory_order_acquire);
-    const DisplayHeartRedrawDecision decision = displayHeartRedrawDecide(
-        rx, tx, s_lastDrawnRx.load(std::memory_order_relaxed), s_lastDrawnTx.load(std::memory_order_relaxed), iconChanged,
-        batteryIconChanged, nowMs, lastMs, kHeartRedrawMinIntervalMs, shownRx, shownTx,
-        s_lastDrawnShownRx.load(std::memory_order_relaxed), s_lastDrawnShownTx.load(std::memory_order_relaxed), einkDarkChanged);
-    if (displayHeartSkipClearsPending(decision)) {
-        const int rxAgain = heartCounter.load(std::memory_order_relaxed);
-        const int txAgain = heartSentCounter.load(std::memory_order_relaxed);
-        const int shownRxAgain = heartDisplayRxDelta();
-        const int shownTxAgain = heartDisplayTxDelta();
-        const bool iconChangedAgain =
+    const auto decision = displayHeartResolvePending(s_heartDrawPending, []() {
+        const int rx = heartCounter.load(std::memory_order_relaxed);
+        const int tx = heartSentCounter.load(std::memory_order_relaxed);
+        const int shownRx = heartDisplayRxDelta();
+        const int shownTx = heartDisplayTxDelta();
+        const unsigned long nowMs = millis();
+        const unsigned long lastMs = s_lastHeartRedrawEnqueueMs.load(std::memory_order_relaxed);
+        const bool iconChanged =
             s_desiredHeartIcon.load(std::memory_order_acquire) != s_lastDrawnHeartIcon.load(std::memory_order_acquire);
-        const uint8_t batteryIconAgain = std::to_underlying(displayBatteryIcon(batteryPercent()));
-        const bool batteryIconChangedAgain = batteryIconAgain != s_lastDrawnBatteryIcon.load(std::memory_order_acquire);
-        const uint8_t einkDarkAgain = configGetEinkDark() ? 1U : 0U;
-        const bool einkDarkChangedAgain = einkDarkAgain != s_lastDrawnEinkDark.load(std::memory_order_acquire);
-        const DisplayHeartRedrawDecision again = displayHeartRedrawDecide(
-            rxAgain, txAgain, s_lastDrawnRx.load(std::memory_order_relaxed), s_lastDrawnTx.load(std::memory_order_relaxed),
-            iconChangedAgain, batteryIconChangedAgain, millis(), s_lastHeartRedrawEnqueueMs.load(std::memory_order_relaxed),
-            kHeartRedrawMinIntervalMs, shownRxAgain, shownTxAgain, s_lastDrawnShownRx.load(std::memory_order_relaxed),
-            s_lastDrawnShownTx.load(std::memory_order_relaxed), einkDarkChangedAgain);
-        if (displayHeartSkipClearsPendingAfterReread(decision, again)) {
-            s_heartDrawPending.store(false, std::memory_order_release);
-            return true;
-        }
-        if (again == DisplayHeartRedrawDecision::DeferPending) {
-            s_heartDrawPending.store(true, std::memory_order_release);
-            return false;
-        }
-        if (again == DisplayHeartRedrawDecision::QueueNow) {
-            // Paint re-reads counters; enqueue so the deferred change is not dropped.
-        }
+        const uint8_t batteryIcon = std::to_underlying(displayBatteryIcon(batteryPercent()));
+        const bool batteryIconChanged = batteryIcon != s_lastDrawnBatteryIcon.load(std::memory_order_acquire);
+        const uint8_t einkDark = configGetEinkDark() ? 1U : 0U;
+        const bool einkDarkChanged = einkDark != s_lastDrawnEinkDark.load(std::memory_order_acquire);
+        return displayHeartRedrawDecide(rx, tx, s_lastDrawnRx.load(std::memory_order_relaxed),
+                                        s_lastDrawnTx.load(std::memory_order_relaxed), iconChanged, batteryIconChanged, nowMs,
+                                        lastMs, kHeartRedrawMinIntervalMs, shownRx, shownTx,
+                                        s_lastDrawnShownRx.load(std::memory_order_relaxed),
+                                        s_lastDrawnShownTx.load(std::memory_order_relaxed), einkDarkChanged);
+    });
+    if (decision == DisplayHeartRedrawDecision::SkipUnchanged) {
+        return true;
     }
     if (decision == DisplayHeartRedrawDecision::DeferPending) {
         s_heartDrawPending.store(true, std::memory_order_release);

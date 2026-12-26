@@ -22,6 +22,14 @@ Public targets live in the root [`Makefile`](../../Makefile). Needs [PlatformIO]
 
 Pin the serial port: `UPLOAD_PORT=/dev/cu.usbmodem101 make upload`.
 
+## Cross-browser checks
+
+Playwright runs Chromium by default. To include Firefox and WebKit in the same
+simulated UI suite, install the matching browsers from `frontend/` with
+`npm ci` and `npx playwright install chromium firefox webkit`, then run
+`CHAYA_CROSS_BROWSER=1 make check` from the repository root. These tests use
+Vite's simulated device, not the USB board.
+
 ## PlatformIO envs
 
 | Env | Use |

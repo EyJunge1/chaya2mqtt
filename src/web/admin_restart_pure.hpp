@@ -58,4 +58,13 @@ struct SettingsApplyRetry {
     }
 };
 
+/** GET stops polling at completion. Resolve audioPresent before publishing, outside the pending mux. */
+template <typename Probe, typename Publish>
+inline auto finishSettingsApply(bool persisted, bool speakerInstalled, Probe probe, Publish publish) -> bool {
+    if (persisted && speakerInstalled) {
+        (void)probe(); // Codec absence is not an NVS failure.
+    }
+    return publish();
+}
+
 inline auto settingsHaveDraft(bool pending, bool failed) -> bool { return pending || failed; }

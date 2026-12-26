@@ -167,7 +167,9 @@
     mobileOpen = false;
   }
 
-  function openMobileSidebar() {
+  function openMobileSidebar(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    // WebKit does not focus a clicked button. Give the native dialog a return target.
+    event.currentTarget.focus({ preventScroll: true });
     mobileSidebar?.showModal();
     mobileOpen = mobileSidebar?.open ?? false;
   }

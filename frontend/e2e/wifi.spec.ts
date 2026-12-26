@@ -134,6 +134,25 @@ test("wifi testing accepts status responses slower than the polling interval", a
   await expect(page.getByRole("button", { name: "Save & reboot" })).toBeVisible();
 });
 
+test("wifi retry recovers when the board starts testing but the POST response is lost", async ({
+  page,
+  request,
+}) => {
+  await resetMock(request, "ap-test-ok");
+  let retries = 0;
+  await page.route("**/api/wifi/connect-status", (route) =>
+    route.fulfill({ json: { state: retries ? "ok" : "fail", ssid: "HomeNet" } }),
+  );
+  await page.route("**/api/wifi/connect-retry", (route) => {
+    retries++;
+    return route.abort("failed");
+  });
+  await page.goto("/wifi-testing");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Save & reboot" })).toBeEnabled();
+  expect(retries).toBe(1);
+});
+
 test("wifi testing cannot commit twice while waiting to redirect", async ({ page, request }) => {
   await resetMock(request, "ap-test-ok");
   await page.route("**/api/wifi/connect-commit", (route) =>

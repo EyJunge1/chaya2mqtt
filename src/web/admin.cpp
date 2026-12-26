@@ -148,23 +148,23 @@ void webAdminLoop() {
         ok &= applyOne([&] { return configSetAudioRxVolume(audioRxVolumeApply); });
         ok &= applyOne([&] { return configSetAudioQuietHours(quiet0Apply, quiet1Apply); });
         ok &= applyOne([&] { return configSetAudioTones(txHzApply, txMsApply, rxHzApply, rxMsApply); });
-        const uint32_t finishedAt = millis();
-        portENTER_CRITICAL(&g_webAdminSettingsPendingMux);
-        const uint32_t current = g_webAdminSettingsApplyVersion.load(std::memory_order_relaxed);
-        const bool pending = retries.finish(applyVersion, current, finishedAt, ok);
-        if (current == applyVersion) {
-            g_webAdminSettingsNvsWriteFailed.store(!ok, std::memory_order_release);
-            g_webAdminSettingsApplyPending.store(pending, std::memory_order_release);
-        }
-        portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
+        const bool pending = finishSettingsApply(ok, speakerInstalledApply, audioEnsureCodecProbed, [&] {
+            const uint32_t finishedAt = millis();
+            portENTER_CRITICAL(&g_webAdminSettingsPendingMux);
+            const uint32_t current = g_webAdminSettingsApplyVersion.load(std::memory_order_relaxed);
+            const bool retryPending = retries.finish(applyVersion, current, finishedAt, ok);
+            if (current == applyVersion) {
+                g_webAdminSettingsNvsWriteFailed.store(!ok, std::memory_order_release);
+                g_webAdminSettingsApplyPending.store(retryPending, std::memory_order_release);
+            }
+            portEXIT_CRITICAL(&g_webAdminSettingsPendingMux);
+            return retryPending;
+        });
         if (!pending && !ok) {
             ESP_LOGE(TAG, "Settings persistence failed; retaining draft until resubmission or restart");
         }
         if (ok) {
             ledApplyEnabled();
-            if (speakerInstalledApply) {
-                (void)audioEnsureCodecProbed();
-            }
             (void)displayRequest(DisplayMsg::Cmd::DrawHeart, DisplayRequestMode::Content, 0U);
         }
     }

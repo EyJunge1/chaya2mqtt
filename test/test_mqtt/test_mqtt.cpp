@@ -200,6 +200,16 @@ void test_mqtt_handshake_power() {
     TEST_ASSERT_FALSE(mqttKeepHandshakeAwake(true, false, true, true));
 }
 
+void test_mqtt_rechecks_sta_stability_after_client_lock() {
+    TEST_ASSERT_EQUAL_UINT32(0U, mqttConnectPrecheckDeferMsPure(true, true, true, true));
+    // GOT_IP during the wait: link is up again, but the stability window restarted.
+    TEST_ASSERT_FALSE(mqttCanStartAfterLock(false, false, false));
+    TEST_ASSERT_EQUAL_UINT32(kMqttNtpRetryMs, mqttConnectPrecheckDeferMsPure(true, true, false, true));
+    TEST_ASSERT_TRUE(mqttCanStartAfterLock(false, false, true));
+    TEST_ASSERT_FALSE(mqttCanStartAfterLock(true, false, true));
+    TEST_ASSERT_FALSE(mqttCanStartAfterLock(false, true, true));
+}
+
 void test_backoff_helpers() {
     MqttBackoffState st{};
     TEST_ASSERT_TRUE(mqttBackoffElapsed(st, 0));
@@ -593,6 +603,7 @@ int main(int, char **) {
     RUN_TEST(test_sanitize_partner_and_server);
     RUN_TEST(test_counter_payload_parse);
     RUN_TEST(test_mqtt_handshake_power);
+    RUN_TEST(test_mqtt_rechecks_sta_stability_after_client_lock);
     RUN_TEST(test_backoff_helpers);
     RUN_TEST(test_publish_ack_state);
     RUN_TEST(test_publish_ack_begin_blocked_after_confirm);

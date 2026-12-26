@@ -127,8 +127,8 @@ static void mqttLoopTryReconnect(MqttConfig &loopCfg) {
         applyDisconnectFailureBackoff(/*wifiSuspect=*/!wlanStaConnectedOk());
         return;
     }
-    // The display or shutdown task may have taken ownership during the mutex wait.
-    if (wlanEpdRefreshActive() || g_systemShutdownInProgress.load(std::memory_order_acquire) || !wlanStaConnectedOk()) {
+    if (!mqttCanStartAfterLock(wlanEpdRefreshActive(), g_systemShutdownInProgress.load(std::memory_order_acquire),
+                               wlanStaStableForMqtt())) {
         mqttClientUnlock();
         return;
     }

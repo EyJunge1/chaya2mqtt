@@ -36,6 +36,32 @@ void test_settings_retry_exhaustion_and_resubmit() {
     TEST_ASSERT_FALSE(settingsHaveDraft(false, false));
 }
 
+void test_settings_completion_waits_for_codec_probe() {
+    SettingsApplyRetry retry{};
+    uint32_t current = 1;
+    bool pending = true;
+    bool pendingDuringProbe = false;
+    bool present = false;
+    bool presentAtCompletion = false;
+    auto publish = [&] {
+        pending = retry.finish(1, current, 0, true);
+        presentAtCompletion = present;
+        return pending;
+    };
+    auto probe = [&] {
+        pendingDuringProbe = pending;
+        present = true;
+    };
+    TEST_ASSERT_FALSE(finishSettingsApply(true, true, probe, publish));
+    TEST_ASSERT_TRUE(pendingDuringProbe);
+    TEST_ASSERT_TRUE(presentAtCompletion);
+
+    // A second POST during the probe must still own the next apply.
+    pending = true;
+    TEST_ASSERT_TRUE(finishSettingsApply(true, true, [&] { ++current; }, publish));
+    TEST_ASSERT_TRUE(pending);
+}
+
 void test_settings_retry_superseded_and_clock_wrap() {
     SettingsApplyRetry retry{};
     TEST_ASSERT_TRUE(retry.finish(4, 4, UINT32_MAX - 499U, false));
@@ -303,6 +329,7 @@ void test_wifi_sta_net_resolve_stores_disconnected() {
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_settings_retry_exhaustion_and_resubmit);
+    RUN_TEST(test_settings_completion_waits_for_codec_probe);
     RUN_TEST(test_settings_retry_superseded_and_clock_wrap);
     RUN_TEST(test_sse_battery_voltage_only_change);
     RUN_TEST(test_json_string_copy);

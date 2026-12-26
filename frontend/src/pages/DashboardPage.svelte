@@ -39,6 +39,7 @@
     onToast: ShowToast;
   } = $props();
 
+  let disposed = false;
   let busy = $state(false);
   let sendCooldownTimer: ReturnType<typeof setTimeout> | undefined;
   let awaitingHeartAck = $state(false);
@@ -89,6 +90,7 @@
     const txBefore = chaya.tx;
     try {
       const res = await api.sendChaya();
+      if (disposed) return;
       if (!res.ok) {
         if (res.error === "busy") {
           onToast(i18n.t("toast.heart-busy"), "error");
@@ -106,13 +108,13 @@
       await new Promise<void>((resolve) => {
         sendCooldownTimer = setTimeout(resolve, kHeartSendCooldownMs);
       });
-      if (awaitingHeartAck) {
+      if (!disposed && awaitingHeartAck) {
         onToast(i18n.t("toast.heart-failed"), "error");
         // RC-FE-06: do not upgrade a fail toast from a later foreign tx++.
         awaitingHeartAck = false;
       }
     } catch {
-      onToast(i18n.t("toast.heart-failed"), "error");
+      if (!disposed) onToast(i18n.t("toast.heart-failed"), "error");
     } finally {
       sendCooldownTimer = undefined;
       busy = false;
@@ -136,6 +138,7 @@
 
   $effect(() => {
     return () => {
+      disposed = true;
       if (sendCooldownTimer !== undefined) {
         clearTimeout(sendCooldownTimer);
       }

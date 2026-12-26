@@ -191,12 +191,14 @@ void test_display_heart_skip_clears_pending() {
 }
 
 void test_display_heart_skip_then_defer_keeps_pending() {
-    TEST_ASSERT_TRUE(displayHeartSkipClearsPendingAfterReread(DisplayHeartRedrawDecision::SkipUnchanged,
-                                                              DisplayHeartRedrawDecision::SkipUnchanged));
-    TEST_ASSERT_FALSE(displayHeartSkipClearsPendingAfterReread(DisplayHeartRedrawDecision::SkipUnchanged,
-                                                               DisplayHeartRedrawDecision::DeferPending));
-    TEST_ASSERT_FALSE(displayHeartSkipClearsPendingAfterReread(DisplayHeartRedrawDecision::SkipUnchanged,
-                                                               DisplayHeartRedrawDecision::QueueNow));
+    using Decision = DisplayHeartRedrawDecision;
+    for (const auto next : {Decision::SkipUnchanged, Decision::DeferPending, Decision::QueueNow}) {
+        std::atomic<bool> pending{true};
+        int reads = 0;
+        const auto result = displayHeartResolvePending(pending, [&] { return ++reads == 1 ? Decision::SkipUnchanged : next; });
+        TEST_ASSERT_TRUE(result == next);
+        TEST_ASSERT_EQUAL_INT(2, reads);
+    }
 }
 
 void test_display_heart_redraw_skip_then_content() {

@@ -240,6 +240,34 @@ describe("DashboardPage", () => {
     expect(onToast).not.toHaveBeenCalledWith("Heart sent", "success");
   });
 
+  it.each(["queued", "busy", "network failure"])(
+    "ignores a late heart send result after navigation: %s",
+    async (outcome) => {
+      setLanguage("en");
+      vi.useFakeTimers();
+      let finish!: () => void;
+      const request = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      sendChaya.mockImplementationOnce(async () => {
+        await request;
+        if (outcome === "network failure") throw new Error("offline");
+        if (outcome === "busy") return { ok: false, error: "busy" };
+        return { ok: true, queued: true };
+      });
+      const onToast = vi.fn();
+      const { unmount } = render(DashboardPage, { props: { device, chaya, wifi, onToast } });
+
+      await fireEvent.click(screen.getByRole("button", { name: "Send heart" }));
+      expect(sendChaya).toHaveBeenCalledOnce();
+      unmount();
+      finish();
+
+      await vi.advanceTimersByTimeAsync(7000);
+      expect(onToast).not.toHaveBeenCalled();
+    },
+  );
+
   it("toasts error if a queued heart never gets a tx bump", async () => {
     setLanguage("en");
     vi.useFakeTimers();
