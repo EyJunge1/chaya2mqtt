@@ -119,7 +119,7 @@ struct RecoveryBudgetCache {
     uint8_t used = 0;
     unsigned long checkedAt = 0;
 
-    auto needsRead(uint32_t today, unsigned long now) const -> bool {
+    [[nodiscard]] auto needsRead(uint32_t today, unsigned long now) const -> bool {
         return today != 0U && (today != day || now - checkedAt >= 300000UL);
     }
 
