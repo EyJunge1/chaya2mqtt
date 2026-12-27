@@ -12,6 +12,7 @@
 
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
+  import { SECTION_TITLE } from "../ui/styles.ts";
   import { api, isApiBusyError } from "../api/client.ts";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import DangerButton from "../components/DangerButton.svelte";
@@ -317,7 +318,7 @@
     <Panel>
       <form class="space-y-4" onsubmit={(e) => void save(e)}>
         <section class="space-y-4" aria-labelledby="general-title">
-          <h2 id="general-title" class="text-sm font-semibold text-text-bright">
+          <h2 id="general-title" class={SECTION_TITLE}>
             {i18n.t("settings.general")}
           </h2>
           <label class="block max-w-xs">
@@ -355,7 +356,7 @@
           class="mt-5 space-y-4 border-t border-outline pt-5"
           aria-labelledby="display-title"
         >
-          <h2 id="display-title" class="text-sm font-semibold text-text-bright">
+          <h2 id="display-title" class={SECTION_TITLE}>
             {i18n.t("settings.display")}
           </h2>
           <Field label={i18n.t("settings.led-enabled")} hint={i18n.t("settings.led-enabled-hint")}>
@@ -383,7 +384,7 @@
         </section>
 
         <section class="mt-5 space-y-4 border-t border-outline pt-5" aria-labelledby="sound-title">
-          <h2 id="sound-title" class="text-sm font-semibold text-text-bright">
+          <h2 id="sound-title" class={SECTION_TITLE}>
             {i18n.t(settings.audioPresent ? "settings.sound" : "settings.speaker")}
           </h2>
           <Field
@@ -594,7 +595,7 @@
           {i18n.t("settings.reboot")}
         </DangerButton>
         <div class="flex flex-col gap-3 rounded-xl border border-danger/35 bg-danger/5 p-4">
-          <h3 class="inline-flex items-center gap-1.5 text-sm font-semibold text-text-bright">
+          <h3 class="inline-flex items-center gap-1.5 text-base font-semibold text-text-bright">
             {i18n.t("settings.factory-reset")}
             <InfoTip text={i18n.t("settings.factory-reset-hint")} />
           </h3>

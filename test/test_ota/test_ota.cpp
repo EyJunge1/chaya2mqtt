@@ -4,6 +4,7 @@
 
 #include "ota/github_parse.hpp"
 #include "ota/ota_health.hpp"
+#include "ota/ota_json.hpp"
 #include "ota/ota_queue_pure.hpp"
 #include "ota/ota_url_allow.hpp"
 #include "ota/version_cmp.hpp"
@@ -17,17 +18,20 @@ void test_ota_channel_switch_invalidates_retry() {
     OtaStatus status{};
     status.channel = OtaChannel::Beta;
     status.phase = OtaPhase::Error;
-    status.availableVersion[0] = '1';
+    otaSetAvailableRelease(status, "1", {"abcdef012345", "2026-01-01"});
     status.error[0] = 'x';
     bool pending = true;
     otaApplyChannel(status, pending, OtaChannel::Beta);
     TEST_ASSERT_TRUE(pending);
     TEST_ASSERT_EQUAL_STRING("1", status.availableVersion);
+    TEST_ASSERT_EQUAL_STRING("abcdef012345", status.availableBuild.commit);
     otaApplyChannel(status, pending, OtaChannel::Stable);
     TEST_ASSERT_FALSE(pending);
     TEST_ASSERT_TRUE(status.channel == OtaChannel::Stable);
     TEST_ASSERT_TRUE(status.phase == OtaPhase::Idle);
     TEST_ASSERT_EQUAL_STRING("", status.availableVersion);
+    TEST_ASSERT_EQUAL_STRING("", status.availableBuild.commit);
+    TEST_ASSERT_EQUAL_STRING("", status.availableBuild.commitDate);
     TEST_ASSERT_EQUAL_STRING("", status.error);
 }
 
@@ -288,8 +292,58 @@ void test_ota_download_url_allowlist() {
     TEST_ASSERT_FALSE(otaReleaseDownloadRedirectUrlAllowed("https://user:pass@objects.githubusercontent.com/x"));
 }
 
+void test_ota_build_from_selected_release() {
+    JsonDocument doc;
+    TEST_ASSERT_TRUE(otaDeserializeGithubReleaseJson(R"([
+        {"tag_name":"v2.0.0-rc.2","draft":true,"prerelease":true,"assets":[{"name":"firmware.bin"},{"name":"firmware.sha512"},{"name":"build-aaaaaaaaaaaa-2025-01-01.txt"}]},
+        {"tag_name":"v2.0.0-rc.1","draft":false,"prerelease":true,"assets":[{"name":"firmware.bin"},{"name":"firmware.sha512"},{"name":"build-bbbbbbbbbbbb-2025-01-02.txt"}]},
+        {"tag_name":"v2.0.0-rc.2","draft":false,"prerelease":true,"assets":[{"name":"firmware.bin"},{"name":"firmware.sha512"},{"name":"build-012345abcdef-2025-01-03.txt"}]},
+        {"tag_name":"v1.0.0","draft":false,"prerelease":false,"assets":[{"name":"firmware.bin"},{"name":"firmware.sha512"}]}
+    ])",
+                                                     doc));
+    char tag[64]{};
+    OtaBuildInfo build{};
+    TEST_ASSERT_TRUE(otaSelectReleaseFromListJson(doc.as<JsonVariantConst>(), true, tag, sizeof(tag), nullptr, true, &build));
+    TEST_ASSERT_EQUAL_STRING("v2.0.0-rc.2", tag);
+    TEST_ASSERT_EQUAL_STRING("012345abcdef", build.commit);
+    TEST_ASSERT_EQUAL_STRING("2025-01-03", build.commitDate);
+    TEST_ASSERT_TRUE(otaSelectReleaseFromListJson(doc.as<JsonVariantConst>(), false, tag, sizeof(tag), nullptr, true, &build));
+    TEST_ASSERT_EQUAL_STRING("v1.0.0", tag);
+    TEST_ASSERT_EQUAL_STRING("", build.commit);
+    TEST_ASSERT_EQUAL_STRING("", build.commitDate);
+}
+
+void test_ota_optional_build_marker_and_status() {
+    JsonDocument doc;
+    TEST_ASSERT_TRUE(otaDeserializeGithubReleaseJson(R"({"tag_name":"v1.2.3","assets":[
+        {"name":"firmware.bin"},{"name":"firmware.sha512"},
+        {"name":"build-012345abcdeF-2024-02-29.txt"},{"name":"build-012345abcdeg-2024-02-29.txt"},
+        {"name":"build-012345abcde-2024-02-29.txt"},{"name":"build-012345abcdef-2025-02-29.txt"},
+        {"name":"build-012345abcdef-2024/02/29.txt"},{"name":"build-012345abcdef-2024-02-29.txt\u0000x"}
+    ]})",
+                                                     doc));
+    const auto release = doc.as<JsonVariantConst>();
+    TEST_ASSERT_TRUE(otaReleaseHasRequiredAssets(release));
+    TEST_ASSERT_EQUAL_STRING("", otaReleaseBuildInfo(release).commit);
+    doc["assets"].add<JsonObject>()["name"] = "build-abcdef012345-2024-02-29.txt";
+    OtaStatus status{};
+    otaSetAvailableRelease(status, "1.2.3", otaReleaseBuildInfo(release));
+    JsonDocument json;
+    auto obj = json.to<JsonObject>();
+    otaFillAvailableJson(obj, status.availableVersion, status.availableBuild);
+    TEST_ASSERT_EQUAL_STRING("1.2.3", obj["availableVersion"].as<const char *>());
+    TEST_ASSERT_EQUAL_STRING("abcdef012345", obj["availableCommit"].as<const char *>());
+    TEST_ASSERT_EQUAL_STRING("2024-02-29", obj["availableCommitDate"].as<const char *>());
+    otaSetAvailableRelease(status, "1.2.4");
+    otaFillAvailableJson(obj, status.availableVersion, status.availableBuild);
+    TEST_ASSERT_TRUE(obj["availableCommit"].isNull());
+    TEST_ASSERT_TRUE(obj["availableCommitDate"].isNull());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_ota_build_from_selected_release);
+    RUN_TEST(test_ota_optional_build_marker_and_status);
     RUN_TEST(test_ota_failed_channel_save_invalidates_old_offer);
     RUN_TEST(test_ota_version_compare);
     RUN_TEST(test_ota_channel_switch_invalidates_retry);

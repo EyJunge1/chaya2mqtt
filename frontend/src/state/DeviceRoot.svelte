@@ -41,7 +41,11 @@
       },
       ota: (data) => {
         device.live = "live";
+        const versionChanged = device.ota && device.ota.localVersion !== data.localVersion;
         device.ota = data;
+        if (versionChanged && device.device?.version !== data.localVersion) {
+          void device.refreshDevice();
+        }
       },
       device: (data) => {
         device.live = "live";

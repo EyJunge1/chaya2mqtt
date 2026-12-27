@@ -596,6 +596,8 @@ components:
           type: string
           description: "`chaya2mqtt` (AP) or `chaya2mqtt-<deviceId>` (STA)"
         version: { type: string }
+        commit: { type: string, description: "12-character Git SHA or unknown" }
+        commitDate: { type: string, description: "Commit date (YYYY-MM-DD) or unknown" }
         mode: { type: string, enum: [ap, sta] }
         deviceId: { type: string }
         batteryMv:
@@ -849,6 +851,8 @@ components:
           enum: [stable, beta]
         localVersion: { type: string }
         availableVersion: { type: string }
+        availableCommit: { type: string, pattern: '^[0-9a-f]{12}$' }
+        availableCommitDate: { type: string, format: date }
         bytesDone: { type: integer }
         bytesTotal: { type: integer }
         error: { type: string }

@@ -30,6 +30,8 @@ git push origin v1.2.3-rc.1
 | `firmware.bin` + `firmware.sha512` | OTA app image |
 | `firmware.factory.bin` + `firmware.factory.sha512` | USB / web flasher (full chip image) |
 
+The workflow also attaches `build-<12-char-sha>-<YYYY-MM-DD>.txt` with the full Git SHA and commit date. OTA reads the filename to show the available build alongside the installed build without another request. Older releases without this file remain installable.
+
 - Stable tags: published release, `make_latest`.
 - `-rc.` tags: prerelease (draft until assets attached, then published).
 

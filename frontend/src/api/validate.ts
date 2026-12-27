@@ -54,6 +54,12 @@ export function parseOtaStatus(data: unknown): OtaStatus {
     channel,
     localVersion: asString(raw.localVersion),
     availableVersion: asString(raw.availableVersion),
+    ...(raw.availableVersion && raw.availableCommit && raw.availableCommitDate
+      ? {
+          availableCommit: asString(raw.availableCommit),
+          availableCommitDate: asString(raw.availableCommitDate),
+        }
+      : {}),
     bytesDone: asFiniteNumber(raw.bytesDone),
     bytesTotal: asFiniteNumber(raw.bytesTotal),
     error: asString(raw.error),

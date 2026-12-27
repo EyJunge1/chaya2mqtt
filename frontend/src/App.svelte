@@ -74,7 +74,7 @@
       {:else if renderedPath === "/settings/device"}
         <SettingsPage onToast={device.showToast} onDeviceRefresh={device.refreshDevice} />
       {:else if renderedPath === "/update"}
-        <UpdatePage onToast={device.showToast} otaStatus={device.ota} />
+        <UpdatePage onToast={device.showToast} otaStatus={device.ota} device={device.device} />
       {/if}
     </Layout>
   {/if}

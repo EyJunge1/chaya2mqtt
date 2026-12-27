@@ -242,6 +242,7 @@ GithubCheckResult otaGithubEvaluateChannel(OtaChannel channel, OtaReleaseInfo *o
             ESP_LOGE(TAG, "GitHub latest lacks firmware.bin or firmware.sha512");
             return GithubCheckResult::ApiError;
         }
+        out->build = otaReleaseBuildInfo(root);
         return evaluateTag(tag, false, channel, out);
     }
 
@@ -260,7 +261,7 @@ GithubCheckResult otaGithubEvaluateChannel(OtaChannel channel, OtaReleaseInfo *o
     }
     char tag[64]{};
     bool isPre = false;
-    if (!otaSelectReleaseFromListJson(doc.as<JsonVariantConst>(), true, tag, sizeof(tag), &isPre, true)) {
+    if (!otaSelectReleaseFromListJson(doc.as<JsonVariantConst>(), true, tag, sizeof(tag), &isPre, true, &out->build)) {
         ESP_LOGE(TAG, "GitHub: no suitable beta/stable release in list");
         return GithubCheckResult::ApiError;
     }

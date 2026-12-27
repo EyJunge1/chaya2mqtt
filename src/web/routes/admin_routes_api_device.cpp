@@ -34,6 +34,8 @@ void fillDeviceJson(JsonObject obj) {
 
     obj["hostname"] = hostname;
     obj["version"] = kAppVersion;
+    obj["commit"] = kAppCommit;
+    obj["commitDate"] = kAppCommitDate;
     obj["mode"] = ap ? "ap" : "sta";
     obj["deviceId"] = deviceId;
     if (ap) {

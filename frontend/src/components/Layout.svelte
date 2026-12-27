@@ -347,7 +347,7 @@
           {/if}
           <h1
             class={cn(
-              "min-w-0 flex-1 truncate text-base font-semibold text-text-bright",
+              "min-w-0 flex-1 truncate text-xl font-semibold text-text-bright",
               hideSidebar && "max-[420px]:order-last max-[420px]:basis-full",
             )}
           >
