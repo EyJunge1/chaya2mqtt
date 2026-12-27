@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { api } from "../api/client.ts";
   import { normalizeOtaVersion, otaHasPendingUpdate, otaStatusIsStale } from "../api/ota.ts";
-  import type { OtaChannel, OtaPhase, OtaStatus } from "../api/types.ts";
+  import type { DeviceInfo, OtaChannel, OtaPhase, OtaStatus } from "../api/types.ts";
   import ActionRow from "../components/ActionRow.svelte";
   import Alert from "../components/Alert.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
@@ -36,12 +36,15 @@
   let {
     onToast,
     otaStatus = null,
+    device = null,
   }: {
+    device?: Pick<DeviceInfo, "version" | "commit" | "commitDate"> | null;
     onToast: ShowToast;
     otaStatus?: OtaStatus | null;
   } = $props();
 
   let status = $state<OtaStatus | null>(null);
+  const installed = $derived(device?.version === status?.localVersion ? device : null);
   let channel = $state<OtaChannel>("stable");
   let channelDirty = $state(false);
   let loadError = $state(false);
@@ -215,26 +218,47 @@
 {:else}
   <Panel title={i18n.t("update.title")} hint={i18n.t("update.text")} hintPlacement="bottom">
     <div class="space-y-4">
+      {#snippet buildInfo(version: string, commit?: string, date?: string)}
+        <span>{version}</span>
+        {#if commit && commit !== "unknown" && date && date !== "unknown"}
+          <span class="mt-1 block">
+            <span class="font-semibold text-text-bright">{i18n.t("update.commit")}:</span>
+            <code>{commit}</code>
+          </span>
+          <span class="mt-1 block">
+            <span class="font-semibold text-text-bright">{i18n.t("update.commit-date")}:</span>
+            <time datetime={date}>{date}</time>
+          </span>
+        {/if}
+      {/snippet}
+      {#snippet localBuild()}
+        {@render buildInfo(
+          status?.localVersion?.trim() || "-",
+          installed?.commit,
+          installed?.commitDate,
+        )}
+      {/snippet}
+      {#snippet availableBuild()}
+        {#if status?.availableVersion}
+          {@render buildInfo(
+            status.availableVersion,
+            status.availableCommit,
+            status.availableCommitDate,
+          )}
+        {:else}
+          {i18n.t("update.none")}
+        {/if}
+      {/snippet}
       <KeyValueGrid
+        inline
+        class="pb-2"
         items={[
-          { label: i18n.t("update.installed"), value: status.localVersion?.trim() || "-" },
-          {
-            label: i18n.t("update.available"),
-            value: status.availableVersion || i18n.t("update.none"),
-          },
-          {
-            label: i18n.t("update.status"),
-            value:
-              status.phase === "available" && !pendingUpdate
-                ? i18n.t("update.phase.idle")
-                : i18n.t(phaseLabelKey(status.phase)),
-            span: 2,
-            testId: "update-status-phase",
-          },
+          { label: i18n.t("update.installed"), value: localBuild },
+          { label: i18n.t("update.available"), value: availableBuild },
         ]}
       />
 
-      <Field label={i18n.t("update.channel")} hint={i18n.t("update.channel-hint")}>
+      <Field inline label={i18n.t("update.channel")} hint={i18n.t("update.channel-hint")}>
         <SelectInput
           bind:value={channel}
           disabled={busy || checking || installing}
@@ -246,6 +270,21 @@
           <option value="beta">{i18n.t("update.channel.beta")}</option>
         </SelectInput>
       </Field>
+
+      <KeyValueGrid
+        inline
+        items={[
+          {
+            label: i18n.t("update.status"),
+            value:
+              status.phase === "available" && !pendingUpdate
+                ? i18n.t("update.phase.idle")
+                : i18n.t(phaseLabelKey(status.phase)),
+            span: 2,
+            testId: "update-status-phase",
+          },
+        ]}
+      />
 
       {#if channel === "beta"}
         <Alert variant="warning" title={i18n.t("update.beta-warning-title")}>

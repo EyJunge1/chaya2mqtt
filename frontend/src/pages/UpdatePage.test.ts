@@ -62,6 +62,42 @@ describe("UpdatePage", () => {
     installUpdate.mockResolvedValue({ ok: true, message: "installing" });
   });
 
+  it("only shows commit metadata for the installed firmware", async () => {
+    const device = { version: "1.0.0", commit: "ea6907b17902", commitDate: "2026-12-27" };
+    const props = { onToast: vi.fn(), device };
+    const { rerender } = render(UpdatePage, { props });
+    await screen.findByText(device.commit);
+    expect(screen.getByText(device.commitDate)).toBeTruthy();
+    for (const other of [
+      { version: device.version },
+      { ...device, version: "0.9.0" },
+      { ...device, commit: "unknown" },
+    ]) {
+      await rerender({ ...props, device: other });
+      expect(screen.queryByText("update.commit")).toBeNull();
+      expect(screen.queryByText(device.commitDate)).toBeNull();
+    }
+  });
+
+  it("keeps each commit and date under its own version", async () => {
+    const device = { version: "1.0.0", commit: "aaaaaaaaaaaa", commitDate: "2026-01-01" };
+    getUpdateStatus.mockResolvedValue(
+      status({
+        phase: "available",
+        availableVersion: "1.1.0",
+        availableCommit: "bbbbbbbbbbbb",
+        availableCommitDate: "2026-02-02",
+      }),
+    );
+    render(UpdatePage, { props: { onToast: vi.fn(), device } });
+    const installed = (await screen.findByText(device.commit)).closest("dd")?.textContent;
+    const available = screen.getByText("bbbbbbbbbbbb").closest("dd")?.textContent;
+    expect(installed).toContain("1.0.0");
+    expect(installed).toContain(device.commitDate);
+    expect(available).toContain("1.1.0");
+    expect(available).toContain("2026-02-02");
+  });
+
   it("loads status and checks with selected channel", async () => {
     const onToast = vi.fn();
     render(UpdatePage, { props: { onToast } });

@@ -78,6 +78,8 @@ export class DeviceStore {
         deviceId: boot.device.deviceId,
         mode: boot.device.mode,
         version: boot.device.version,
+        commit: boot.device.commit,
+        commitDate: boot.device.commitDate,
         hostname: boot.device.hostname,
       };
     } else {

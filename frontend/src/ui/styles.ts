@@ -13,6 +13,8 @@ export const ICON_WELL = `inline-flex items-center justify-center rounded-lg ${A
 
 export const SURFACE_CARD = "rounded-[0.625rem] border border-outline bg-surface";
 
+export const SECTION_TITLE = "text-lg font-semibold text-text-bright";
+
 export const BADGE =
   "inline-flex max-w-full select-none items-center gap-1.5 rounded-xl border border-border wrap-anywhere bg-black/[0.04] px-2 py-0.5 text-xs font-normal transition dark:bg-white/12";
 

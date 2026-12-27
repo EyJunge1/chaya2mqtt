@@ -1,13 +1,16 @@
 #pragma once
 
+#include "ota.hpp"
 #include "version_cmp.hpp"
 
 #include <ArduinoJson.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <expected>
+#include <string_view>
 #include <utility>
 
 /** GitHub release JSON helpers (ArduinoJson, header-only, native-testable). */
@@ -193,6 +196,45 @@ inline auto otaReleaseHasRequiredAssets(JsonVariantConst root) -> bool {
     return false;
 }
 
+[[nodiscard]] inline auto otaReleaseBuildInfo(JsonVariantConst release) -> OtaBuildInfo {
+    for (JsonObjectConst asset : release["assets"].as<JsonArrayConst>()) {
+        const auto raw = asset["name"].as<JsonString>();
+        if (raw.size() != sizeof("build-0123456789ab-YYYY-MM-DD.txt") - 1U) {
+            continue;
+        }
+        const std::string_view name{raw.c_str(), raw.size()};
+        const auto commit = name.substr(6, 12);
+        const auto date = name.substr(19, 10);
+        if (!name.starts_with("build-") || name[18] != '-' || !name.ends_with(".txt") ||
+            commit.find_first_not_of("0123456789abcdef") != std::string_view::npos) {
+            continue;
+        }
+        unsigned parts[3]{};
+        size_t part = 0;
+        bool valid = true;
+        for (size_t i = 0; i < date.size(); ++i) {
+            if ((i == 4 || i == 7) && date[i] == '-') {
+                ++part;
+            } else if (i != 4 && i != 7 && date[i] >= '0' && date[i] <= '9') {
+                parts[part] = parts[part] * 10U + static_cast<unsigned>(date[i] - '0');
+            } else {
+                valid = false;
+                break;
+            }
+        }
+        const std::chrono::year_month_day day{std::chrono::year{static_cast<int>(parts[0])}, std::chrono::month{parts[1]},
+                                              std::chrono::day{parts[2]}};
+        if (!valid || parts[0] == 0 || !day.ok()) {
+            continue;
+        }
+        OtaBuildInfo build{};
+        commit.copy(build.commit, commit.size());
+        date.copy(build.commitDate, date.size());
+        return build;
+    }
+    return {};
+}
+
 /**
  * Select release tag from a GitHub /releases JSON array.
  * preferPrerelease=true: newest non-draft prerelease, else newest non-draft stable.
@@ -200,7 +242,11 @@ inline auto otaReleaseHasRequiredAssets(JsonVariantConst root) -> bool {
  * requireAssets: skip releases that lack firmware.bin + firmware.sha512.
  */
 inline auto otaSelectReleaseFromListJson(JsonVariantConst root, bool preferPrerelease, char *tagOut, size_t tagLen,
-                                         bool *outIsPrerelease, bool requireAssets = true) -> bool {
+                                         bool *outIsPrerelease, bool requireAssets = true, OtaBuildInfo *build = nullptr)
+    -> bool {
+    if (build != nullptr) {
+        *build = {};
+    }
     if (tagOut == nullptr || tagLen == 0U) {
         return false;
     }
@@ -214,6 +260,7 @@ inline auto otaSelectReleaseFromListJson(JsonVariantConst root, bool preferPrere
 
     char bestStable[64]{};
     char bestPrerelease[64]{};
+    JsonObjectConst stableRelease, prereleaseRelease;
 
     for (JsonObjectConst rel : root.as<JsonArrayConst>()) {
         if (!rel["tag_name"].is<const char *>() || !rel["draft"].is<bool>() || !rel["prerelease"].is<bool>()) {
@@ -232,6 +279,7 @@ inline auto otaSelectReleaseFromListJson(JsonVariantConst root, bool preferPrere
         char *best = pre ? bestPrerelease : bestStable;
         if (best[0] == '\0' || otaVersionIsNewer(tag, best)) {
             strlcpy(best, tag, 64U);
+            (pre ? prereleaseRelease : stableRelease) = rel;
         }
     }
 
@@ -241,6 +289,9 @@ inline auto otaSelectReleaseFromListJson(JsonVariantConst root, bool preferPrere
         return false;
     }
     strlcpy(tagOut, selected, tagLen);
+    if (build != nullptr) {
+        *build = otaReleaseBuildInfo(usePrerelease ? prereleaseRelease : stableRelease);
+    }
     if (outIsPrerelease != nullptr) {
         *outIsPrerelease = usePrerelease;
     }

@@ -991,8 +991,19 @@ export function mqttPayload() {
   return { connected: state.mqttConnected };
 }
 
+const simulatedBuilds = new Map([
+  ["dev-sim", { commit: "a10c7e42d390", commitDate: "2026-12-10" }],
+  ["1.0.1", { commit: "b23c910acd65", commitDate: "2026-12-15" }],
+  ["1.1.0-rc.1", { commit: "c517ab09f124", commitDate: "2026-12-20" }],
+]);
+
 export function otaPayload() {
-  return { ...state.ota, localVersion: state.version };
+  const build = simulatedBuilds.get(state.ota.availableVersion);
+  return {
+    ...state.ota,
+    localVersion: state.version,
+    ...(build ? { availableCommit: build.commit, availableCommitDate: build.commitDate } : {}),
+  };
 }
 
 export function bumpOta(partial: Partial<MockState["ota"]>): void {
@@ -1046,6 +1057,7 @@ export function devicePayload() {
   const base = {
     hostname: state.mode === "ap" ? "chaya2mqtt" : state.hostname,
     version: state.version,
+    ...simulatedBuilds.get(state.version),
     mode: state.mode,
     deviceId: state.deviceId,
     batteryMv: state.batteryMv,

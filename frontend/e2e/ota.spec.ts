@@ -32,6 +32,10 @@ test("OTA requires checking the selected channel and does not offer a downgrade"
   const check = page.getByRole("button", { name: "Check for updates" });
   const channel = page.getByRole("combobox");
   await expect(install).toBeEnabled();
+  const installed = page.locator("dd").filter({ hasText: "dev-sim" });
+  await expect(installed).toContainText("a10c7e42d390");
+  await expect(installed).toContainText("2026-12-10");
+  await expect(page.locator("dd").filter({ hasText: "1.0.1" })).toContainText("b23c910acd65");
   await channel.selectOption("beta");
   await expect(install).toBeDisabled({ timeout: 3000 });
   await check.click();
@@ -42,6 +46,10 @@ test("OTA requires checking the selected channel and does not offer a downgrade"
   await dialog.getByRole("button", { name: installName }).click();
   await expect(phase).toHaveText("Idle");
   await expect(page.getByText("1.1.0-rc.1", { exact: true })).toBeVisible();
+  const updated = page.locator("dd").filter({ hasText: "1.1.0-rc.1" });
+  await expect(updated).toContainText("c517ab09f124");
+  await expect(updated).toContainText("2026-12-20");
+  await expect(page.getByText("a10c7e42d390")).toHaveCount(0);
 
   await channel.selectOption("stable");
   await check.click();

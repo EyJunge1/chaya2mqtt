@@ -18,11 +18,17 @@ enum class OtaPhase : uint8_t {
     Error = 6,
 };
 
+struct OtaBuildInfo {
+    char commit[13]{};
+    char commitDate[11]{};
+};
+
 struct OtaStatus {
     OtaPhase phase = OtaPhase::Idle;
     OtaChannel channel = OtaChannel::Stable;
     char localVersion[32]{};
     char availableVersion[32]{};
+    OtaBuildInfo availableBuild{};
     uint32_t bytesDone = 0;
     uint32_t bytesTotal = 0;
     char error[48]{};

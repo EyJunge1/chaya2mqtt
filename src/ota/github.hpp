@@ -7,6 +7,7 @@
 struct OtaReleaseInfo {
     char tag[64]{};
     char version[64]{}; // tag without leading 'v'
+    OtaBuildInfo build{};
     char binUrl[256]{};
     char sha512Url[256]{};
     OtaChannel channel = OtaChannel::Stable;

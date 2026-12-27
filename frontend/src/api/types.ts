@@ -3,6 +3,8 @@ export type DeviceMode = "ap" | "sta";
 export interface DeviceInfo {
   hostname: string;
   version: string;
+  commit?: string;
+  commitDate?: string;
   mode: DeviceMode;
   deviceId: string;
   /** Pack millivolts (GPIO4 × 2); 0 means no valid reading. */
@@ -182,6 +184,8 @@ export interface OtaStatus {
   channel: OtaChannel;
   localVersion: string;
   availableVersion: string;
+  availableCommit?: string;
+  availableCommitDate?: string;
   bytesDone: number;
   bytesTotal: number;
   error: string;

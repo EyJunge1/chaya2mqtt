@@ -95,6 +95,13 @@ jobs:
             --build-dir .pio/build/esp32s3-release \
             --github-output "$GITHUB_OUTPUT"
 
+      # OTA reads the filename from the release list without a second TLS request.
+      - name: Record firmware commit and date
+        run: |
+          sha=$(git rev-parse HEAD)
+          date=$(git log -1 --format=%cs)
+          git log -1 --format='%H %cs' > "build-${sha:0:12}-${date}.txt"
+
       # Immutable releases lock assets after publish. Prereleases publish immediately,
       # so attach files to a draft first, then publish (stable already uploads first).
       - name: Upload release artifact
@@ -116,6 +123,7 @@ jobs:
             - OTA verifies `firmware.bin` against the published `firmware.sha512` sidecar (`HTTPUpdate::setSHA512sumUrl()`).
             - Browser install: use the [web flasher](https://eyjunge1.github.io/chaya2mqtt/) once GitHub Pages is enabled.
           files: |
+            build-*.txt
             .pio/build/esp32s3-release/firmware.bin
             .pio/build/esp32s3-release/firmware.sha512
             .pio/build/esp32s3-release/firmware.factory.bin

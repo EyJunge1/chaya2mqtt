@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { cn } from "../ui/cn.ts";
-  import { SURFACE_CARD } from "../ui/styles.ts";
+  import { SECTION_TITLE, SURFACE_CARD } from "../ui/styles.ts";
   import InfoTip from "./InfoTip.svelte";
 
   let {
@@ -23,7 +23,7 @@
   {#if title || action || hint}
     <div class="mb-3 flex items-center justify-between gap-3">
       {#if title || hint}
-        <h2 class="inline-flex items-center gap-1.5 text-sm font-semibold text-text-bright">
+        <h2 class={cn("inline-flex items-center gap-1.5", SECTION_TITLE)}>
           {#if typeof title === "function"}
             {@render title()}
           {:else if title}

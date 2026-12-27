@@ -249,11 +249,11 @@ bool runGithubCheck(bool manual) {
     } else if (gr == GithubCheckResult::ParsedUpgradeAvail) {
         s_pendingRelease = info;
         s_havePendingRelease = true;
-        strlcpy(s_status.availableVersion, info.version, sizeof(s_status.availableVersion));
+        otaSetAvailableRelease(s_status, info.version, info.build);
         setPhaseLocked(OtaPhase::Available);
     } else {
         s_havePendingRelease = false;
-        s_status.availableVersion[0] = '\0';
+        otaSetAvailableRelease(s_status);
         setPhaseLocked(OtaPhase::Idle);
     }
     portEXIT_CRITICAL(&s_otaMux);
@@ -297,7 +297,7 @@ void runInstall() {
         portENTER_CRITICAL(&s_otaMux);
         setErrorLocked(freshPct < 0 ? "battery_unavailable" : "battery_low");
         if (s_havePendingRelease) {
-            strlcpy(s_status.availableVersion, s_pendingRelease.version, sizeof(s_status.availableVersion));
+            otaSetAvailableRelease(s_status, s_pendingRelease.version, s_pendingRelease.build);
         }
         portEXIT_CRITICAL(&s_otaMux);
         ESP_LOGW(TAG, "OTA install blocked — battery pct=%d, minimum=%d", freshPct, kBatteryOtaMinPct);
@@ -336,7 +336,7 @@ void runInstall() {
         portENTER_CRITICAL(&s_otaMux);
         setErrorLocked("install_failed");
         if (s_havePendingRelease) {
-            strlcpy(s_status.availableVersion, s_pendingRelease.version, sizeof(s_status.availableVersion));
+            otaSetAvailableRelease(s_status, s_pendingRelease.version, s_pendingRelease.build);
         }
         portEXIT_CRITICAL(&s_otaMux);
         ESP_LOGE(TAG, "OTA aborted (no reboot)");
@@ -470,6 +470,7 @@ void otaResetRamAfterFactoryClear() {
     s_channelLoaded.store(false, std::memory_order_release);
     s_cachedNvUpdateDay.store(UINT32_MAX, std::memory_order_relaxed);
     s_havePendingRelease = false;
+    otaSetAvailableRelease(s_status);
     portEXIT_CRITICAL(&s_otaMux);
 }
 
@@ -504,7 +505,7 @@ void otaFillStatusJson(JsonObject obj, const OtaStatus &st) {
     obj["phase"] = otaPhaseName(st.phase);
     obj["channel"] = otaChannelName(st.channel);
     obj["localVersion"] = st.localVersion[0] != '\0' && otaStringPrintableAscii(st.localVersion) ? st.localVersion : kAppVersion;
-    obj["availableVersion"] = otaJsonStringOrEmpty(st.availableVersion);
+    otaFillAvailableJson(obj, otaJsonStringOrEmpty(st.availableVersion), st.availableBuild);
     obj["bytesDone"] = st.bytesDone;
     obj["bytesTotal"] = st.bytesTotal;
     obj["error"] = otaJsonStringOrEmpty(st.error);
