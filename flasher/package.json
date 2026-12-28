@@ -15,8 +15,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@lucide/svelte": "^1.94.0",
-    "esptool-js": "^0.7.1",
+    "@lucide/svelte": "^1.96.0",
+    "esptool-js": "^0.8.1",
     "svelte": "^5.63.0"
   },
   "devDependencies": {
@@ -33,8 +33,8 @@
     "svelte-check": "^4.8.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.77.0",
-    "vite": "^8.4.5",
+    "typescript-eslint": "^8.78.0",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "allowScripts": {
